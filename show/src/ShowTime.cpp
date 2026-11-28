@@ -163,8 +163,6 @@ static bool rtcRead(int64_t& offsetUs) {
     return false;
 }
 #if SHOW_WIFI
-
-#if SHOW_WIFI
 // Only NTP sets the RTC, so this is only built with WiFi.
 /// @brief Sets the RTC from our time. Waits for the start of the next second
 /// and writes it then: writing the seconds restarts the DS3231's count
