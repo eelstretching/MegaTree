@@ -162,6 +162,7 @@ static bool rtcRead(int64_t& offsetUs) {
     printf("Time: the DS3231's seconds aren't ticking\n");
     return false;
 }
+#if SHOW_WIFI
 
 #if SHOW_WIFI
 // Only NTP sets the RTC, so this is only built with WiFi.
