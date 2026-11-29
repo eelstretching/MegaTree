@@ -117,7 +117,9 @@ int main() {
     //
     // Icicles: white icicles dripping down the tree.
     ArrayColorMap icicleMap(8);
-    Icicles icicles(&canvas, &icicleMap, 10, 12, RGB(128, 128, 128));
+    // Icicles halves the color for each step from the drip to the icicle body,
+    // so start at full white: the body comes out at a quarter of it.
+    Icicles icicles(&canvas, &icicleMap, 10, 12, RGB(255, 255, 255));
     tree.set(ICICLES, &icicles);
 
     //
