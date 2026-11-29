@@ -19,22 +19,20 @@
 #include "ArrayColorMap.h"
 #include "Canvas.h"
 #include "ClassicLights.h"
-#include "FontTwoP.h"
 #include "Icicles.h"
 #include "Marquees.h"
 #include "Pinwheel.h"
 #include "PointChase.h"
 #include "RingChase.h"
 #include "ColorWipe.h"
-#include "ScrollTexts.h"
 #include "ShowDirector.h"
 #include "ShowTime.h"
 #include "ShowTreeAnimator.h"
-#include "SimpleFont.h"
 #include "Spiral.h"
 #include "Starlight.h"
 #include "Strip.h"
 #include "Topper.h"
+#include "TreeGreetings.h"
 #include "TopperStarlight.h"
 #include "pico/stdlib.h"
 
@@ -147,22 +145,16 @@ int main() {
     tree.set(CANDY_CANE, &candyCane);
 
     //
-    // Greetings.
-    SimpleFont font(FontTwoPData);
-    ScrollTexts greetings(&canvas);
-    ScrollText st1(&canvas, &font, "MERRY CHRISTMAS", 180, -30, RGB::Red);
-    ScrollText st2(&canvas, &font, "HAPPY HOLIDAYS", 150, -45, RGB::Green);
-    ScrollText st3(&canvas, &font, "JOYEUX NOEL", 110, 0, RGB::White);
-    ScrollText st4(&canvas, &font, "CHAG SAMEACH", 80, -10, RGB(0, 80, 255));
-    ScrollText st5(&canvas, &font, "FELIZ NAVIDAD", 50, -30, RGB::Red);
-    ScrollText st6(&canvas, &font, "SEASON'S GREETINGS", 20, -20,
-                   RGB(213, 181, 52));
-    greetings.add(&st1);
-    greetings.add(&st2);
-    greetings.add(&st3);
-    greetings.add(&st4);
-    greetings.add(&st5);
-    greetings.add(&st6);
+    // Greetings: one line of upright letters 28 pixels tall, gliding right to
+    // left across the strands, one greeting after another. Each strand is a
+    // column of a letter, so about five letters show at a time.
+    TreeGreetings greetings(&canvas, 64, 4, 200000, 12);
+    greetings.add("MERRY CHRISTMAS", RGB::Red);
+    greetings.add("HAPPY HOLIDAYS", RGB::Green);
+    greetings.add("JOYEUX NOEL", RGB::White);
+    greetings.add("CHAG SAMEACH", RGB(0, 80, 255));
+    greetings.add("FELIZ NAVIDAD", RGB::Red);
+    greetings.add("SEASON'S GREETINGS", RGB(213, 181, 52));
     tree.set(GREETINGS, &greetings);
 
 #if SHOW_TOPPER
