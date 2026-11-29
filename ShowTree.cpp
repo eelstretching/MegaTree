@@ -44,7 +44,12 @@ using namespace show;
 #define NUM_STRIPS 32
 #define START_PIN 0
 #define STRIP_LEN 200
-#define CANVAS_WIDTH 100
+// Each strand runs straight from the base ring to the top, pixel 0 at the
+// bottom, so each one is a single canvas row: x runs up the strand from the
+// bottom, and y is the strand number, left to right from the street. (A
+// width of 100 split every strand into two rows as if it were folded, which
+// mirrored the top half of every effect into chevrons.)
+#define CANVAS_WIDTH STRIP_LEN
 #define BRIGHTNESS 32
 #define FPS 40
 
@@ -112,16 +117,20 @@ int main() {
     //
     // Icicles: white icicles dripping down the tree.
     ArrayColorMap icicleMap(8);
-    Icicles icicles(&canvas, &icicleMap, 10, 6, RGB(128, 128, 128));
+    // Icicles halves the color for each step from the drip to the icicle body,
+    // so start at full white: the body comes out at a quarter of it.
+    Icicles icicles(&canvas, &icicleMap, 10, 12, RGB(255, 255, 255));
     tree.set(ICICLES, &icicles);
 
     //
     // Leap: red and green spirals winding up and down the tree while the
     // ball leaps along the arches.
-    Spiral spiralRed(&canvas, &xmasColors, 20, 0, 1, rColors, 10, 25);
+    // Each spiral is a band 20 pixels deep that climbs one pixel per strand
+    // across all 32 strands.
+    Spiral spiralRed(&canvas, &xmasColors, 100, 0, 1, rColors, 20, NUM_STRIPS);
     spiralRed.setDirection(Direction::UP);
     Spiral spiralGreen(&canvas, &xmasColors, 0, canvas.getHeight() - 1, 1,
-                       gColors, 10, 25);
+                       gColors, 20, NUM_STRIPS);
     spiralGreen.setDirection(Direction::DOWN);
     MultiAnimation spirals(&canvas, &xmasColors);
     spirals.add(&spiralRed);
@@ -129,7 +138,9 @@ int main() {
     tree.set(LEAP, &spirals);
 
     //
-    // Candy cane: a slow red and white marquee.
+    // Candy cane: a slow red and white marquee, one per strand, each 2
+    // pixels further up than the one to its left, so the stripes climb
+    // 64 pixels across the tree.
     Marquees candyCane(&canvas, &xmasColors, 2, rwColors, 25, RIGHT,
                        canvas.getHeight());
     candyCane.setFPS(15);
@@ -139,12 +150,12 @@ int main() {
     // Greetings.
     SimpleFont font(FontTwoPData);
     ScrollTexts greetings(&canvas);
-    ScrollText st1(&canvas, &font, "MERRY CHRISTMAS", 90, -30, RGB::Red);
-    ScrollText st2(&canvas, &font, "HAPPY HOLIDAYS", 75, -45, RGB::Green);
-    ScrollText st3(&canvas, &font, "JOYEUX NOEL", 55, 0, RGB::White);
-    ScrollText st4(&canvas, &font, "CHAG SAMEACH", 40, -10, RGB(0, 80, 255));
-    ScrollText st5(&canvas, &font, "FELIZ NAVIDAD", 25, -30, RGB::Red);
-    ScrollText st6(&canvas, &font, "SEASON'S GREETINGS", 10, -20,
+    ScrollText st1(&canvas, &font, "MERRY CHRISTMAS", 180, -30, RGB::Red);
+    ScrollText st2(&canvas, &font, "HAPPY HOLIDAYS", 150, -45, RGB::Green);
+    ScrollText st3(&canvas, &font, "JOYEUX NOEL", 110, 0, RGB::White);
+    ScrollText st4(&canvas, &font, "CHAG SAMEACH", 80, -10, RGB(0, 80, 255));
+    ScrollText st5(&canvas, &font, "FELIZ NAVIDAD", 50, -30, RGB::Red);
+    ScrollText st6(&canvas, &font, "SEASON'S GREETINGS", 20, -20,
                    RGB(213, 181, 52));
     greetings.add(&st1);
     greetings.add(&st2);

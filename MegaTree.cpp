@@ -49,7 +49,8 @@
 #endif
 #define START_PIN 0
 #define STRIP_LEN 200
-#define CANVAS_WIDTH 100
+// One canvas row per straight strand, x running up from the bottom.
+#define CANVAS_WIDTH STRIP_LEN
 #define BRIGHTNESS 32
 #define FPS 30
 
