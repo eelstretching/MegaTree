@@ -16,6 +16,7 @@
 #include "lwip/pbuf.h"
 #include "lwip/udp.h"
 #include "pico/cyw43_arch.h"
+#include "wifi_secrets.h"
 #endif
 
 //
@@ -326,9 +327,22 @@ static bool wifiUp() {
 }
 
 static bool wifiConnect() {
-    printf("Time: joining WiFi %s\n", SHOW_WIFI_SSID);
+    //
+    // The password's length (never the password) shows whether it made it
+    // through the build intact.
+    printf("Time: joining WiFi %s (password %u characters)\n", SHOW_WIFI_SSID,
+           (unsigned)strlen(SHOW_WIFI_PASSWORD));
     int r = cyw43_arch_wifi_connect_timeout_ms(
         SHOW_WIFI_SSID, SHOW_WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 20000);
+    if (r == PICO_ERROR_BADAUTH) {
+        //
+        // A router in WPA2/WPA3 mode can turn down a WPA2-only join.
+        printf("Time: WPA2 join turned down (%d); trying WPA2/WPA3\n", r);
+        r = cyw43_arch_wifi_connect_timeout_ms(SHOW_WIFI_SSID,
+                                               SHOW_WIFI_PASSWORD,
+                                               CYW43_AUTH_WPA3_WPA2_AES_PSK,
+                                               20000);
+    }
     if (r != 0) {
         printf("Time: couldn't join WiFi (%d); trying again in a minute\n", r);
         return false;
