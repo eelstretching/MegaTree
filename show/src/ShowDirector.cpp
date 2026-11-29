@@ -80,10 +80,16 @@ void ShowDirector::printStatus() {
 }
 
 void ShowDirector::printHelp() {
-    printf(
-        "Show commands: S status | A run all the time | G n go to scene n "
-        "now (1-%d) | N normal | T sync with NTP now | ? this help\n",
-        NUM_SCENES);
+    printf("Show commands (type one and press Enter):\n");
+    printf("  S    status: the time, the scene, and whether it's show hours\n");
+    printf("  G n  jump to scene n (1-%d) and stay on (out of step with the\n"
+           "       other props until N)\n",
+           NUM_SCENES);
+    printf("  A    stay on all the time, ignoring the show hours\n");
+    printf("  N    back to normal: the schedule, in step with the other "
+           "props\n");
+    printf("  T    sync the clock with NTP now (WiFi builds)\n");
+    printf("  ?    this help\n");
     printf("Show hours: %02d:%02d to %02d:%02d local (UTC%+d), dark otherwise\n",
            (int)(hours.startMinute / 60), (int)(hours.startMinute % 60),
            (int)(hours.endMinute / 60), (int)(hours.endMinute % 60),
