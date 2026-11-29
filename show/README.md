@@ -109,3 +109,11 @@ The schedule has tests that run on a computer:
 c++ -std=c++17 -Wall -Wextra -Ishow/include show/src/ShowSchedule.cpp show/test/test_schedule.cpp -o /tmp/test_schedule
 /tmp/test_schedule
 ```
+
+So does the tree's upright text (it prints the letters the way the street
+sees them):
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Ishow/include -I../PicoLEDs/include show/test/test_tree_text.cpp -o /tmp/test_tree_text
+/tmp/test_tree_text
+```

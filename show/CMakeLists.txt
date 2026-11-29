@@ -39,15 +39,24 @@ if(SHOW_WIFI_SSID STREQUAL "")
     target_compile_definitions(Show PRIVATE SHOW_WIFI=0)
 else()
     message(STATUS "Show: NTP over WiFi ${SHOW_WIFI_SSID}")
-    target_compile_definitions(Show PRIVATE
-        SHOW_WIFI=1
-        SHOW_WIFI_SSID="${SHOW_WIFI_SSID}"
-        SHOW_WIFI_PASSWORD="${SHOW_WIFI_PASSWORD}"
-    )
+    # The SSID and password go into a generated header as C strings, with
+    # backslashes and quotes escaped, rather than as -D definitions, where a
+    # ; splits the value and quotes and backslashes get mangled on the way
+    # through CMake and the shell.
+    foreach(v SSID PASSWORD)
+        set(s "${SHOW_WIFI_${v}}")
+        string(REPLACE "\\" "\\\\" s "${s}")
+        string(REPLACE "\"" "\\\"" s "${s}")
+        set(SHOW_WIFI_${v}_C "${s}")
+    endforeach()
+    configure_file(${CMAKE_CURRENT_LIST_DIR}/wifi_secrets.h.in
+                   ${CMAKE_CURRENT_BINARY_DIR}/generated/wifi_secrets.h @ONLY)
+    target_include_directories(Show PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+    target_compile_definitions(Show PRIVATE SHOW_WIFI=1)
     target_link_libraries(Show PUBLIC pico_cyw43_arch_lwip_poll)
 endif()
 
-add_library(ShowTreeAnimator src/ShowTreeAnimator.cpp)
+add_library(ShowTreeAnimator src/ShowTreeAnimator.cpp src/TreeGreetings.cpp)
 target_link_libraries(ShowTreeAnimator PUBLIC Show PicoLEDs Topper)
 target_compile_options(ShowTreeAnimator PRIVATE -Wall -Wextra)
 
