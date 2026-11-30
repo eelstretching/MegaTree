@@ -1,7 +1,6 @@
-// lwIP configuration for wifi_rtc_sync. Trimmed down from the
-// pico-examples pico_w wifi examples' shared lwipopts_examples_common.h --
-// this project only has the one wifi example, so it isn't split into a
-// separate "common" header.
+// lwIP configuration for the show's WiFi (NTP, and the over-the-air update
+// server with its mDNS name). Trimmed down from the pico-examples pico_w wifi
+// examples' shared lwipopts_examples_common.h.
 #ifndef _LWIPOPTS_H
 #define _LWIPOPTS_H
 
@@ -43,6 +42,15 @@
 #define LWIP_NETIF_TX_SINGLE_PBUF 1
 #define DHCP_DOES_ARP_CHECK 0
 #define LWIP_DHCP_DOES_ACD_CHECK 0
+// The mDNS responder, so a prop answers to showtree.local and so on.
+#define LWIP_IGMP 1
+#define LWIP_MDNS_RESPONDER 1
+#define LWIP_NUM_NETIF_CLIENT_DATA 1
+#define LWIP_NETIF_EXT_STATUS_CALLBACK 1
+#define MDNS_RESP_USENETIF_EXTCALLBACK 1
+#define MEMP_NUM_SYS_TIMEOUT (LWIP_NUM_SYS_TIMEOUT_INTERNAL + 3)
+// NTP, DNS and mDNS each want a UDP pcb.
+#define MEMP_NUM_UDP_PCB 5
 
 #ifndef NDEBUG
 #define LWIP_DEBUG 1
