@@ -14,8 +14,8 @@
 /// right place.
 ///
 /// The show is a loop of scenes that starts again every kLoopSeconds,
-/// counting from local midnight, so with a 20 minute loop Hearth starts on
-/// the hour, at :20 and at :40. Each prop says which of its own effects plays
+/// counting from lights on (4:30 pm), so the show opens with Hearth every
+/// night. With a 24 minute loop Hearth starts at 4:30, 4:54, 5:18... Each prop says which of its own effects plays
 /// in each scene. Every scene fades in from black and back out to black
 /// over kFadeUs, which hides small differences between the props' clocks.
 ///
@@ -27,6 +27,7 @@ namespace show {
 enum SceneId : uint8_t {
     HEARTH,
     CLASSIC,
+    SWIRL,
     ICICLES,
     LEAP,
     CANDY_CANE,
@@ -44,6 +45,7 @@ struct Scene {
 constexpr Scene kScenes[NUM_SCENES] = {
     {HEARTH, "Hearth", 6 * 60},
     {CLASSIC, "Classic", 4 * 60},
+    {SWIRL, "Swirl", 4 * 60},
     {ICICLES, "Icicles", 3 * 60},
     {LEAP, "Leap", 2 * 60},
     {CANDY_CANE, "Candy cane", 3 * 60},
