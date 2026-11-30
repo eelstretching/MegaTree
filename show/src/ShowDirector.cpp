@@ -58,6 +58,10 @@ void ShowDirector::printStatus() {
                (int)(hours.startMinute % 60), (int)(hours.endMinute / 60),
                (int)(hours.endMinute % 60));
     }
+    if (hasMenorah && hanukkahNight() > 0) {
+        printf(" | Hanukkah night %d%s", hanukkahNight(),
+               nightOverride > 0 ? " (M)" : "");
+    }
     if (alwaysOn) {
         printf(" [always on]");
     }
@@ -89,16 +93,45 @@ void ShowDirector::printHelp() {
     printf("  N    back to normal: the schedule, in step with the other "
            "props\n");
     printf("  T    sync the clock with NTP now (WiFi builds)\n");
+    if (hasMenorah) {
+        printf("  M    show the menorah now (out of step until N), with\n"
+               "       tonight's candles, or all 8 if it isn't Hanukkah\n");
+        printf("  M n  the same with n candles (1-8); until N, every Hanukkah\n"
+               "       scene lights n\n");
+    }
     printf("  ?    this help\n");
     printf("Show hours: %02d:%02d to %02d:%02d local (UTC%+d), dark otherwise\n",
            (int)(hours.startMinute / 60), (int)(hours.startMinute % 60),
            (int)(hours.endMinute / 60), (int)(hours.endMinute % 60),
            (int)(hours.utcOffsetMinutes / 60));
+    if (hasMenorah) {
+        printf("Hanukkah: the menorah plays in %s from %d-%02d-%02d for 8 "
+               "nights\n",
+               kScenes[GREETINGS].name, kHanukkahYear, kHanukkahMonth,
+               kHanukkahDay);
+    }
     printf("Scenes:");
     for (int i = 0; i < NUM_SCENES; i++) {
         printf(" %d %s (%lu s)%s", i + 1, kScenes[i].name,
                (unsigned long)kScenes[i].seconds, i + 1 < NUM_SCENES ? "," : "\n");
     }
+}
+
+void ShowDirector::goToScene(SceneId id) {
+    clock.setTestOffsetUs(0);
+    int64_t now = clock.nowUs();
+    Position p = locate(now, hours, true);
+    //
+    // Back to the start of this loop, then forward to the scene.
+    int64_t want = p.sceneStartUs;
+    for (int i = 0; i < NUM_SCENES && kScenes[i].id != p.scene; i++) {
+        want -= (int64_t)kScenes[i].seconds * kUsPerSecond;
+    }
+    for (int i = 0; i < NUM_SCENES && kScenes[i].id != id; i++) {
+        want += (int64_t)kScenes[i].seconds * kUsPerSecond;
+    }
+    clock.setTestOffsetUs(want - now + kFadeUs);
+    alwaysOn = true;
 }
 
 void ShowDirector::command(const char* cmd) {
@@ -122,29 +155,41 @@ void ShowDirector::command(const char* cmd) {
                 printf("G needs a scene number from 1 to %d\n", NUM_SCENES);
                 break;
             }
-            //
-            // Shift our clock so that scene n started a moment ago.
-            clock.setTestOffsetUs(0);
-            int64_t now = clock.nowUs();
-            Position p = locate(now, hours, true);
-            int64_t loopStart = p.sceneStartUs;
-            for (int i = 0; i < p.scene; i++) {
-                loopStart -= (int64_t)kScenes[i].seconds * kUsPerSecond;
-            }
-            int64_t want = loopStart;
-            for (int i = 0; i < n - 1; i++) {
-                want += (int64_t)kScenes[i].seconds * kUsPerSecond;
-            }
-            clock.setTestOffsetUs(want - now + kFadeUs);
-            alwaysOn = true;
+            goToScene(kScenes[n - 1].id);
             printf("Going to %s (out of step with the other props until N)\n",
                    kScenes[n - 1].name);
+            break;
+        }
+        case 'M':
+        case 'm': {
+            if (!hasMenorah) {
+                printHelp();
+                break;
+            }
+            int n = atoi(cmd + 1);
+            if (n < 0 || n > 8) {
+                printf("M takes a number of candles from 1 to 8\n");
+                break;
+            }
+            if (n == 0) {
+                nightOverride = 0;
+                n = hanukkahNight();
+                if (n == 0) {
+                    n = 8;
+                }
+            }
+            nightOverride = n;
+            goToScene(GREETINGS);
+            printf("Menorah with %d candle%s (out of step with the other props "
+                   "until N)\n",
+                   n, n == 1 ? "" : "s");
             break;
         }
         case 'N':
         case 'n':
             clock.setTestOffsetUs(0);
             alwaysOn = false;
+            nightOverride = 0;
             printf("Back to normal\n");
             break;
         case 'T':

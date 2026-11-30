@@ -136,6 +136,17 @@ int main() {
         CHECK(p.level == 255);
     }
 
+    // Hanukkah 2026: the first candle on the evening of Friday 4 December,
+    // the eighth on Friday 11 December, by the local date.
+    CHECK(hanukkahNight(eastern(2026, 12, 3, 22, 59, 59), -300) == 0);
+    CHECK(hanukkahNight(eastern(2026, 12, 4, 16, 30, 0), -300) == 1);
+    CHECK(hanukkahNight(eastern(2026, 12, 4, 23, 59, 59), -300) == 1);
+    CHECK(hanukkahNight(eastern(2026, 12, 5, 0, 0, 0), -300) == 2);
+    CHECK(hanukkahNight(eastern(2026, 12, 7, 18, 0, 0), -300) == 4);
+    CHECK(hanukkahNight(eastern(2026, 12, 11, 22, 0, 0), -300) == 8);
+    CHECK(hanukkahNight(eastern(2026, 12, 12, 17, 0, 0), -300) == 0);
+    CHECK(hanukkahNight(eastern(2026, 12, 25, 17, 0, 0), -300) == 0);
+
     if (failures == 0) {
         printf("All schedule tests passed\n");
         return 0;

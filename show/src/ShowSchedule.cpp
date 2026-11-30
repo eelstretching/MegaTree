@@ -92,6 +92,15 @@ int64_t toUnixSeconds(int year, int month, int day, int hour, int minute,
            minute * 60 + second;
 }
 
+int hanukkahNight(int64_t unixUs, int32_t utcOffsetMinutes) {
+    int y, mo, d, h, mi, s;
+    localTime(unixUs, utcOffsetMinutes, y, mo, d, h, mi, s);
+    int64_t night = daysFromCivil(y, mo, d) -
+                    daysFromCivil(kHanukkahYear, kHanukkahMonth, kHanukkahDay) +
+                    1;
+    return night >= 1 && night <= 8 ? (int)night : 0;
+}
+
 void localTime(int64_t unixUs, int32_t utcOffsetMinutes, int& year,
                int& month, int& day, int& hour, int& minute, int& second) {
     int64_t s = unixUs / kUsPerSecond;

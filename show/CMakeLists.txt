@@ -56,7 +56,8 @@ else()
     target_link_libraries(Show PUBLIC pico_cyw43_arch_lwip_poll)
 endif()
 
-add_library(ShowTreeAnimator src/ShowTreeAnimator.cpp src/TreeGreetings.cpp)
+add_library(ShowTreeAnimator src/ShowTreeAnimator.cpp src/TreeGreetings.cpp
+    src/Menorah.cpp)
 target_link_libraries(ShowTreeAnimator PUBLIC Show PicoLEDs Topper)
 target_compile_options(ShowTreeAnimator PRIVATE -Wall -Wextra)
 

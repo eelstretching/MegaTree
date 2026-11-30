@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Animator.h"
+#include "Menorah.h"
 #include "ShowDirector.h"
 #include "Topper.h"
 #include "TopperAnimation.h"
@@ -52,6 +53,7 @@ class ShowTreeAnimator : public Animator {
     Animation* scenes[NUM_SCENES] = {};
     Animation* current = nullptr;
     ShowTopper* topper = nullptr;
+    Menorah* menorah = nullptr;
 
    public:
     /// @param canvas the tree
@@ -67,6 +69,14 @@ class ShowTreeAnimator : public Animator {
     void set(SceneId scene, Animation* a) { scenes[scene] = a; }
 
     void setTopper(ShowTopper* t) { topper = t; }
+
+    /// @brief Plays a menorah in place of the Greetings scene on the nights
+    /// of Hanukkah, with the night's candles lit. Turns on the director's M
+    /// command.
+    void setMenorah(Menorah* m) {
+        menorah = m;
+        director.enableMenorah();
+    }
 
     uint64_t clockUs() override { return director.clockUs(); }
 

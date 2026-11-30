@@ -21,6 +21,9 @@
 ///         out of step with the others until N.
 ///   N     Back to normal: show hours, and in step with the other props.
 ///   T     Ask an internet time server for the time now.
+///   M [n] (Props with a menorah: the MegaTree.) Show the menorah now, with
+///         n candles (1-8), or tonight's if it's Hanukkah, or all 8 if not.
+///         Until N, every Hanukkah scene lights n candles.
 namespace show {
 
 class ShowDirector {
@@ -34,10 +37,17 @@ class ShowDirector {
     bool wasOn = false;
     uint64_t lastStatusUs = 0;
 
+    bool hasMenorah = false;
+    int nightOverride = 0;
+
     char line[32];
     int lineLen = 0;
 
     void command(const char* cmd);
+
+    /// @brief Shifts this prop's clock so that a scene started a moment ago,
+    /// and runs all the time.
+    void goToScene(SceneId id);
 
    public:
     ShowDirector(const ShowHours& hours = ShowHours()) : hours(hours) {}
@@ -71,6 +81,17 @@ class ShowDirector {
     void poll();
 
     void printStatus();
+
+    /// @brief Says this prop has a menorah, which turns on the M command.
+    void enableMenorah() { hasMenorah = true; }
+
+    /// @brief Which night of Hanukkah it is (the number of candles to light),
+    /// or 0 if it isn't Hanukkah. M n overrides it, for testing.
+    int hanukkahNight() {
+        return nightOverride > 0
+                   ? nightOverride
+                   : show::hanukkahNight(clock.nowUs(), hours.utcOffsetMinutes);
+    }
 
     /// @brief Prints the commands.
     void printHelp();

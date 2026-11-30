@@ -11,7 +11,7 @@
 // WiFi details go in show/wifi_secrets.cmake (not in git), see the README.
 //
 // Over USB serial: S status, A run all the time (daytime testing), G n go to
-// scene n, N back to normal, T NTP now.
+// scene n, N back to normal, T NTP now, M [n] menorah now (with n candles).
 #include <stdio.h>
 
 #include <vector>
@@ -21,6 +21,7 @@
 #include "ClassicLights.h"
 #include "Icicles.h"
 #include "Marquees.h"
+#include "Menorah.h"
 #include "Pinwheel.h"
 #include "PointChase.h"
 #include "RingChase.h"
@@ -156,6 +157,13 @@ int main() {
     greetings.add("FELIZ NAVIDAD", RGB::Red);
     greetings.add("SEASON'S GREETINGS", RGB(213, 181, 52));
     tree.set(GREETINGS, &greetings);
+
+    //
+    // Hanukkah (4 to 11 December 2026): a menorah takes Greetings' place, with
+    // the shamash and that night's candles lit. M forces it, M n sets the
+    // number of candles.
+    Menorah menorah(&canvas);
+    tree.setMenorah(&menorah);
 
 #if SHOW_TOPPER
     //
