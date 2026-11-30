@@ -92,10 +92,16 @@ function(show_ota target name)
     target_compile_definitions(${target} PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
 endfunction()
 
-add_library(ShowTreeAnimator src/ShowTreeAnimator.cpp src/TreeGreetings.cpp)
-target_link_libraries(ShowTreeAnimator PUBLIC Show PicoLEDs Topper)
+# The Swirl scene's band colors, shared by the trees and the arches.
+add_library(ShowBands src/BandColors.cpp)
+target_link_libraries(ShowBands PUBLIC Show PicoLEDs)
+target_compile_options(ShowBands PRIVATE -Wall -Wextra)
+
+add_library(ShowTreeAnimator src/ShowTreeAnimator.cpp src/TreeGreetings.cpp
+            src/SweepingBands.cpp)
+target_link_libraries(ShowTreeAnimator PUBLIC Show ShowBands PicoLEDs Topper)
 target_compile_options(ShowTreeAnimator PRIVATE -Wall -Wextra)
 
-add_library(ShowArchAnimator src/ShowArchAnimator.cpp)
-target_link_libraries(ShowArchAnimator PUBLIC Show Arches)
+add_library(ShowArchAnimator src/ShowArchAnimator.cpp src/ArchBands.cpp)
+target_link_libraries(ShowArchAnimator PUBLIC Show ShowBands Arches)
 target_compile_options(ShowArchAnimator PRIVATE -Wall -Wextra)

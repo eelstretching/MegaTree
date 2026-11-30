@@ -7,19 +7,26 @@ PicoComm can take over the clock later without changing the schedule.
 ## The schedule
 
 `include/ShowSchedule.h` holds it. The show runs from 4:30 to 11 pm Eastern
-(UTC-5 all season, no daylight saving to worry about). It's a 20 minute loop
-of scenes, counted from local midnight, so Hearth starts on the hour, at :20
-and at :40. Lights on at 4:30 lands at the start of Icicles, and lights off at
-11 at the end of Greetings.
+(UTC-5 all season, no daylight saving to worry about). It's a 24 minute loop
+of scenes, counted from lights on, so the show opens with Hearth at 4:30 every
+night and Hearth starts again at 4:54, 5:18, 5:42... Lights off at 11 comes 6
+minutes into a loop, at the end of Hearth.
 
-| Starts (min past :00, :20, :40) | Scene | Length | MegaTree | Topper | Arches | Mini tree |
+| Starts (min into the loop) | Scene | Length | MegaTree | Topper | Arches | Mini tree |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | Hearth | 6 min | Starlight | TopperStarlight | ArchFire | TwinkleFox |
 | 6 | Classic | 4 min | ClassicLights multicolor slo-glo | slow RingChase | ArchGlow, warm white | ClassicLights multicolor twinkle |
-| 10 | Icicles | 3 min | Icicles | white ColorWipe | FillWipe, white and ice blue | Icicles |
-| 13 | Leap | 2 min | red and green spirals | Pinwheel | Leap, arch 1 to 6 across both controllers | red and green RotatingColumns |
-| 15 | Candy cane | 3 min | red and white Marquees | Peppermint | ArchRise, red and white | red and white Marquees |
-| 18 | Greetings | 2 min | ScrollTexts | gold PointChase | ArchGlow, red and green | red and green TwinkleFox |
+| 10 | Swirl | 4 min | SweepingBands: red and white, then red and green | red, green and white Pinwheel | ArchBands, same colors | SweepingBands |
+| 14 | Icicles | 3 min | Icicles | white ColorWipe | FillWipe, white and ice blue | Icicles |
+| 17 | Leap | 2 min | red and green spirals | Pinwheel | Leap, arch 1 to 6 across both controllers | red and green RotatingColumns |
+| 19 | Candy cane | 3 min | red and white Marquees | Peppermint | ArchRise, red and white | red and white Marquees |
+| 22 | Greetings | 2 min | TreeGreetings | gold PointChase | ArchGlow, red and green | red and green TwinkleFox |
+
+Swirl's colors are in `include/SwirlColors.h`, shared by every prop: any
+number of color sets, each two or more colors that the bands take in turn
+(`{RGB::Red, RGB::Green, RGB::White}` for three), playing 2 minutes each and
+easing into each other. How many bands, how far they wind and how fast they
+turn are `SweepingBands::Shape`, set in ShowTree.cpp and ShowMiniTree.cpp.
 
 Every scene fades in from black and out to black over 0.75 s, which hides
 small differences between the props' clocks. Effects that go by the clock
@@ -96,7 +103,7 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | --- | --- |
 | `S` | Status: local time, scene, fade level, where the time came from, the last NTP and RTC corrections |
 | `A` | Run all the time, ignoring show hours, for daytime testing. Still in step with the other props. |
-| `G n` | Jump to scene n (1-6) now. Puts this prop out of step until `N`. |
+| `G n` | Jump to scene n (1-7) now. Puts this prop out of step until `N`. |
 | `N` | Back to normal |
 | `T` | Ask for NTP now |
 

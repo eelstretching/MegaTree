@@ -22,6 +22,7 @@
 #include "ArchFire.h"
 #include "ArchGlow.h"
 #include "ArchRise.h"
+#include "ArchBands.h"
 #include "ArchSet.h"
 #include "ArrayColorMap.h"
 #include "FillWipe.h"
@@ -30,6 +31,7 @@
 #include "ShowDirector.h"
 #include "ShowTime.h"
 #include "Strip.h"
+#include "SwirlColors.h"
 #include "pico/stdlib.h"
 
 using namespace show;
@@ -124,6 +126,13 @@ int main() {
     // Classic: a warm white glow, breathing slowly along the row.
     ArchGlow warmGlow(&arches, {RGB(255, 170, 70)});
     animator.set(CLASSIC, &warmGlow);
+
+    //
+    // Swirl: the trees' band colors climbing both legs to the apex, each
+    // arch half a band behind the one to its left.
+    SwirlColors swirlColors;
+    ArchBands swirl(&arches, &swirlColors, 8, 2, 0.5f);
+    animator.set(SWIRL, &swirl);
 
     //
     // Icicles: white and ice blue fill up from the feet, then clear from the

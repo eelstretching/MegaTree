@@ -74,22 +74,31 @@ void ShowDirector::printStatus() {
                ts.ntpStepUs / 1000.0, ts.ntpRttUs / 1000.0);
     }
     printf(", last RTC read moved it %+.1f ms", ts.rtcStepUs / 1000.0);
-    printf(" | rtc %s, wifi %s, NTP %lu ok %lu failed\n",
+    printf(" | rtc %s, wifi %s, NTP synced %lu",
            ts.rtcOk ? "ok" : "NONE",
            ts.radioOk ? (ts.wifiUp ? "up" : "down") : "no radio",
-           (unsigned long)ts.ntpGood, (unsigned long)ts.ntpBad);
+           (unsigned long)ts.ntpGood);
+    //
+    // Only mention failures when there are some, so a healthy status line
+    // doesn't end in "failed".
+    if (ts.ntpBad > 0) {
+        printf(" (%lu FAILED)", (unsigned long)ts.ntpBad);
+    }
+    printf("\n");
     if (ts.ota) {
         static const char* const slots[] = {"A", "B"};
         if (ts.otaSlot < 0 || ts.otaSlot > 1) {
             printf("      OTA: no partition table, so no updates over WiFi "
                    "(see show/OTA.md)\n");
         } else {
-            printf("      OTA: %s.local, slot %s, %s, update server %s, "
-                   "%lu failed pushes\n",
+            printf("      OTA: %s.local, slot %s, %s, update server %s",
                    TimeService::hostName(), slots[ts.otaSlot],
                    ts.otaTrial ? "TRIAL (not committed yet)" : "committed",
-                   ts.otaListening ? "listening" : "not up",
-                   (unsigned long)ts.otaFailures);
+                   ts.otaListening ? "listening" : "not up");
+            if (ts.otaFailures > 0) {
+                printf(" (%lu pushes FAILED)", (unsigned long)ts.otaFailures);
+            }
+            printf("\n");
         }
     }
 }
