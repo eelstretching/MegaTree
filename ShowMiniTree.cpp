@@ -34,6 +34,8 @@
 #include "ShowTime.h"
 #include "ShowTreeAnimator.h"
 #include "Strip.h"
+#include "SweepingBands.h"
+#include "SwirlColors.h"
 #include "Topper.h"
 #include "TopperStarlight.h"
 #include "TwinkleFox.h"
@@ -124,6 +126,15 @@ int main() {
     tree.set(CLASSIC, &classic);
 
     //
+    // Swirl: the MegaTree's winding bands. The 28 columns go 270 degrees
+    // round, so 6 bands across is the same size band as the MegaTree's.
+    SwirlColors swirlColors;
+    SweepingBands::Shape swirlShape;
+    swirlShape.bands = 6;
+    SweepingBands swirl(&canvas, &swirlColors, swirlShape);
+    tree.set(SWIRL, &swirl);
+
+    //
     // Icicles, like the MegaTree's.
     ArrayColorMap icicleMap(8);
     Icicles icicles(&canvas, &icicleMap, 5, 6, RGB(128, 128, 128));
@@ -170,6 +181,8 @@ int main() {
     star.set(HEARTH, &topperStarlight);
     RingChase ringChase(&topper, &xmasColors, 3, rgwColors, 273);
     star.set(CLASSIC, &ringChase);
+    Pinwheel swirlStar(&topper, &xmasColors, 3, rgwColors, 6, 96, -1);
+    star.set(SWIRL, &swirlStar);
     uint8_t whiteColors[] = {3};
     ColorWipe whiteWipe(&topper, &xmasColors, 1, whiteColors, 45, 45);
     star.set(ICICLES, &whiteWipe);
