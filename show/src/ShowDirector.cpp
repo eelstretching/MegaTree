@@ -73,10 +73,17 @@ void ShowDirector::printStatus() {
                ts.ntpStepUs / 1000.0, ts.ntpRttUs / 1000.0);
     }
     printf(", last RTC read moved it %+.1f ms", ts.rtcStepUs / 1000.0);
-    printf(" | rtc %s, wifi %s, NTP %lu ok %lu failed\n",
+    printf(" | rtc %s, wifi %s, NTP synced %lu",
            ts.rtcOk ? "ok" : "NONE",
            ts.radioOk ? (ts.wifiUp ? "up" : "down") : "no radio",
-           (unsigned long)ts.ntpGood, (unsigned long)ts.ntpBad);
+           (unsigned long)ts.ntpGood);
+    //
+    // Only mention failures when there are some, so a healthy status line
+    // doesn't end in "failed".
+    if (ts.ntpBad > 0) {
+        printf(" (%lu FAILED)", (unsigned long)ts.ntpBad);
+    }
+    printf("\n");
 }
 
 void ShowDirector::printHelp() {
