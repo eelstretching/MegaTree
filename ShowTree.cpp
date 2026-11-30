@@ -1,9 +1,9 @@
 //
 // The MegaTree's part of the Christmas show, with the star topper.
 //
-// Every prop runs the same schedule (show/include/ShowSchedule.h): a 20
-// minute loop of scenes that starts on the hour, :20 and :40, from 4:30 to
-// 11 pm Eastern, fading through black between scenes. Each prop works
+// Every prop runs the same schedule (show/include/ShowSchedule.h): a 24
+// minute loop of scenes that starts at lights on, 4:30, and runs until 11 pm
+// Eastern, fading through black between scenes. Each prop works
 // out the scene from the time of day, so they change together without
 // talking to each other. Core 1 keeps the time: the DS3231, corrected from an
 // internet time server (NTP) over WiFi every few hours. See show/README.md.
@@ -32,6 +32,8 @@
 #include "Spiral.h"
 #include "Starlight.h"
 #include "Strip.h"
+#include "SweepingBands.h"
+#include "SwirlColors.h"
 #include "Topper.h"
 #include "TreeGreetings.h"
 #include "TopperStarlight.h"
@@ -114,6 +116,15 @@ int main() {
     tree.set(CLASSIC, &classic);
 
     //
+    // Swirl: broad bands that wind up the tree and slowly turn, red and
+    // white, then red and green (show/include/SwirlColors.h). Two of each
+    // color across the strands, each sweeping 1.6 bands round from the
+    // bottom to the top, one band width every 4 seconds.
+    SwirlColors swirlColors;
+    SweepingBands swirl(&canvas, &swirlColors, SweepingBands::Shape());
+    tree.set(SWIRL, &swirl);
+
+    //
     // Icicles: white icicles dripping down the tree.
     ArrayColorMap icicleMap(8);
     // Icicles halves the color for each step from the drip to the icicle body,
@@ -193,6 +204,9 @@ int main() {
     // A slow chase round the rings: once round every 8 seconds.
     RingChase ringChase(&topper, &xmasColors, 3, rgwColors, 273);
     star.set(CLASSIC, &ringChase);
+    // A slow red, green and white pinwheel, curling like the tree's bands.
+    Pinwheel swirlStar(&topper, &xmasColors, 3, rgwColors, 6, 96, -1);
+    star.set(SWIRL, &swirlStar);
     uint8_t whiteColors[] = {3};
     ColorWipe whiteWipe(&topper, &xmasColors, 1, whiteColors, 45, 45);
     star.set(ICICLES, &whiteWipe);

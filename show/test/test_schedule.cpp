@@ -28,7 +28,7 @@ static int64_t eastern(int y, int mo, int d, int h, int mi, int s,
 }
 
 int main() {
-    CHECK(kLoopSeconds == 20 * 60);
+    CHECK(kLoopSeconds == 24 * 60);
 
     // Round trip through the date helpers.
     {
@@ -47,12 +47,12 @@ int main() {
     CHECK(!locate(eastern(2026, 12, 1, 23, 0, 0)).on);
     CHECK(!locate(eastern(2026, 12, 1, 3, 0, 0)).on);
 
-    // 4:30 pm is ten minutes into a loop, at the start of Icicles, fading in
+    // The show opens at 4:30 pm with the start of a loop, Hearth, fading in
     // from black.
     {
         Position p = locate(eastern(2026, 12, 1, 16, 30, 0));
         CHECK(p.on);
-        CHECK(p.scene == ICICLES);
+        CHECK(p.scene == HEARTH);
         CHECK(p.usIntoScene == 0);
         CHECK(p.level == 0);
         p = locate(eastern(2026, 12, 1, 16, 30, 0, kFadeUs / 2));
@@ -61,21 +61,23 @@ int main() {
         CHECK(p.level == 255);
     }
 
-    // The scenes in order through a loop, starting on the hour.
+    // The scenes in order through a loop: loops start every 24 minutes from
+    // 4:30, so one starts at 7:18 pm. Minutes here are past 7:18.
     {
         struct {
             int minute;
             int second;
             SceneId scene;
         } expect[] = {
-            {0, 1, HEARTH},  {5, 59, HEARTH},     {6, 0, CLASSIC},
-            {9, 59, CLASSIC}, {10, 0, ICICLES},   {13, 0, LEAP},
-            {14, 59, LEAP},   {15, 0, CANDY_CANE}, {18, 0, GREETINGS},
-            {19, 59, GREETINGS}, {20, 0, HEARTH}, {40, 30, HEARTH},
-            {53, 30, LEAP},
+            {0, 1, HEARTH},      {5, 59, HEARTH},      {6, 0, CLASSIC},
+            {9, 59, CLASSIC},    {10, 0, SWIRL},       {13, 59, SWIRL},
+            {14, 0, ICICLES},    {17, 0, LEAP},        {18, 59, LEAP},
+            {19, 0, CANDY_CANE}, {22, 0, GREETINGS},   {23, 59, GREETINGS},
+            {24, 0, HEARTH},     {48, 30, HEARTH},     {65, 30, LEAP},
         };
         for (auto& e : expect) {
-            Position p = locate(eastern(2026, 12, 1, 19, e.minute, e.second));
+            Position p = locate(eastern(2026, 12, 1, 19, 18 + e.minute, 0) +
+                                e.second * kUsPerSecond);
             CHECK(p.on);
             CHECK(p.scene == e.scene);
         }
@@ -83,7 +85,7 @@ int main() {
 
     // Every prop gets the same scene start, wherever it is in the scene.
     {
-        int64_t start = eastern(2026, 12, 1, 19, 13, 0);
+        int64_t start = eastern(2026, 12, 1, 19, 35, 0);  // Leap
         CHECK(locate(start).sceneStartUs == start);
         CHECK(locate(start + 12345678).sceneStartUs == start);
         CHECK(locate(start + 119 * kUsPerSecond).sceneStartUs == start);
@@ -92,25 +94,26 @@ int main() {
 
     // Fade out at the end of a scene, all the way to black at the cut.
     {
-        int64_t cut = eastern(2026, 12, 1, 19, 6, 0);
+        int64_t cut = eastern(2026, 12, 1, 19, 24, 0);  // Hearth to Classic
         CHECK(locate(cut - 1).level == 0);
         CHECK(locate(cut - kFadeUs / 2).level > 100);
         CHECK(locate(cut - kFadeUs - 1).level == 255);
         CHECK(locate(cut).level == 0);
     }
 
-    // Greetings fades out into lights off at 11.
+    // Lights off at 11 is 6 minutes into a loop, at the end of Hearth, and
+    // fades out.
     {
         Position p = locate(eastern(2026, 12, 1, 22, 59, 59, 900000));
         CHECK(p.on);
-        CHECK(p.scene == GREETINGS);
+        CHECK(p.scene == HEARTH);
         CHECK(p.level < 50);
     }
 
     // Show hours that aren't on a scene boundary still fade.
     {
         ShowHours h;
-        h.startMinute = 17 * 60 + 3;  // 5:03 pm, halfway through Hearth
+        h.startMinute = 17 * 60 + 3;  // 5:03 pm: loops start there instead
         Position p = locate(eastern(2026, 12, 1, 17, 3, 0, 100000), h);
         CHECK(p.on);
         CHECK(p.scene == HEARTH);
@@ -130,7 +133,8 @@ int main() {
 
     // Always on runs in the daytime.
     {
-        Position p = locate(eastern(2026, 12, 1, 11, 0, 30), ShowHours(), true);
+        // 10:54 am is 14 loops before 4:30 pm.
+        Position p = locate(eastern(2026, 12, 1, 10, 54, 30), ShowHours(), true);
         CHECK(p.on);
         CHECK(p.scene == HEARTH);
         CHECK(p.level == 255);
