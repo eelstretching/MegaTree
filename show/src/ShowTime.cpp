@@ -19,6 +19,16 @@
 #include "wifi_secrets.h"
 #endif
 
+#ifndef SHOW_OTA
+#define SHOW_OTA 0
+#endif
+#if SHOW_OTA
+#include "lwip/apps/mdns.h"
+#include "lwip/netif.h"
+#include "ota.hpp"
+#include "pico/flash.h"
+#endif
+
 //
 // Where the DS3231 is. The LED processor board's is on its default I2C
 // (I2C0, GPIO32/33); Steve's Pico 2 W perfboard has an MH mini DS3231 module
@@ -62,6 +72,25 @@ const char* sourceName(TimeSource s) {
 static critical_section_t lock;
 static TimeStatus shared;
 static volatile bool ntpWanted = false;
+// Frames core 0 has drawn (ShowDirector::update calls noteFrame()).
+static volatile uint32_t framesDrawn = 0;
+
+void TimeService::noteFrame() { framesDrawn = framesDrawn + 1; }
+
+#if SHOW_OTA
+// Each show firmware gets its own name and label, from show_ota() in
+// show/CMakeLists.txt.
+extern const char kOtaName[];
+extern const char kOtaLabelTag[];
+#endif
+
+const char* TimeService::hostName() {
+#if SHOW_OTA
+    return kOtaName;
+#else
+    return "";
+#endif
+}
 
 TimeStatus TimeService::status() {
     critical_section_enter_blocking(&lock);
@@ -362,6 +391,12 @@ static bool radioStart() {
             // Power saving makes the radio slow to answer, which spoils NTP's
             // round trip times.
             cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
+#if SHOW_OTA
+            //
+            // The name goes out with DHCP too, so the router's client list
+            // shows which prop is which.
+            netif_set_hostname(&cyw43_state.netif[CYW43_ITF_STA], kOtaName);
+#endif
             return true;
         }
         printf("Time: the radio didn't start, trying again\n");
@@ -372,6 +407,112 @@ static bool radioStart() {
 }
 
 #endif  // SHOW_WIFI
+
+//
+// Over-the-air updates (show/OTA.md). The bootrom does the hard part: the
+// flash has two firmware slots, A and B, and ota::Server writes a pushed image
+// into the slot we're not running from, checks it, and reboots into it as a
+// "try before you buy" trial. The bootrom gives a trial 16.7 s to commit, or
+// it goes back to the image it had before. We only commit once the WiFi is
+// up, the update server is listening and core 0 is drawing frames, so an
+// image that can't run the show or take the next update never sticks.
+#if SHOW_OTA
+
+// kOtaLabelTag is "OTA_LABEL=ShowTree;" and so on. show/push.py finds it in
+// the .uf2, and the board says the label in its hello line, so a push can't
+// put the arches' firmware on the tree by mistake.
+static const char* const kLabel = kOtaLabelTag + 10;
+
+static int labelLen() { return (int)(strchr(kLabel, ';') - kLabel); }
+
+// A second of frames.
+static constexpr uint32_t kFramesBeforeCommit = 40;
+
+static ota::BootState otaBoot;
+static ota::Server* otaServer = nullptr;
+static bool otaCommitted = false;
+// Core 0 has set itself up to be paused while core 1 writes the flash.
+static volatile bool core0Lockable = false;
+
+static void otaProgress(uint32_t done, uint32_t total) {
+    printf("OTA: %lu/%lu blocks (%lu%%)\n", (unsigned long)done,
+           (unsigned long)total, (unsigned long)(done * 100 / total));
+}
+
+static void otaInit() {
+    otaBoot = ota::bootState();
+    otaCommitted = !otaBoot.trial;
+    update([&](TimeStatus& s) {
+        s.ota = true;
+        s.otaSlot = (int8_t)otaBoot.partition;
+        s.otaTrial = otaBoot.trial;
+    });
+    printf("OTA: %.*s, running from slot %s%s\n", labelLen(), kLabel,
+           ota::slotName(otaBoot.partition),
+           otaBoot.trial ? " as a TRIAL: commits once WiFi, the update server "
+                           "and the lights are all going"
+                         : "");
+}
+
+/// @brief Runs in core 1's loop, in the lwIP context.
+static void otaPoll(bool wifiIsUp) {
+    if (otaBoot.partition < 0) {
+        return;  // No partition table: nowhere to put a second image.
+    }
+    if (otaServer == nullptr && wifiIsUp) {
+        static char hello[96];
+        snprintf(hello, sizeof(hello), "fw=show label=%.*s host=%s",
+                 labelLen(), kLabel, kOtaName);
+        static ota::Server server(hello);
+        server.setProgress(otaProgress);
+        server.setUpdatesAllowed(false);
+        mdns_resp_init();
+        mdns_resp_add_netif(&cyw43_state.netif[CYW43_ITF_STA], kOtaName);
+        if (server.start()) {
+            otaServer = &server;
+            update([&](TimeStatus& s) { s.otaListening = true; });
+            printf("OTA: update server listening on %s:%u (%s.local)\n",
+                   ip4addr_ntoa(netif_ip4_addr(&cyw43_state.netif[CYW43_ITF_STA])),
+                   ota::kDefaultPort, kOtaName);
+        } else {
+            printf("OTA: the update server didn't start\n");
+            return;
+        }
+    }
+    if (otaServer == nullptr) {
+        return;
+    }
+    bool drawing = core0Lockable && framesDrawn >= kFramesBeforeCommit;
+    if (!otaCommitted && drawing) {
+        if (ota::commit()) {
+            otaCommitted = true;
+            update([&](TimeStatus& s) { s.otaTrial = false; });
+            printf(">>> OTA: COMMITTED %.*s in slot %s: it's the one that "
+                   "boots now\n",
+                   labelLen(), kLabel, ota::slotName(otaBoot.partition));
+        } else {
+            printf(">>> OTA: commit FAILED: the bootrom will roll back to the "
+                   "old image\n");
+        }
+    }
+    //
+    // No pushes on top of a trial (it has to decide first), nor before core 0
+    // can be paused for the flash writes.
+    otaServer->setUpdatesAllowed(otaCommitted && drawing);
+    uint32_t failures = otaServer->failures();
+    update([&](TimeStatus& s) { s.otaFailures = failures; });
+
+    if (otaServer->updateReady() &&
+        to_ms_since_boot(get_absolute_time()) - otaServer->updateReadyAtMs() >
+            500) {
+        printf(">>> OTA: new image written and checked, rebooting into it\n");
+        sleep_ms(100);  // Let the USB serial drain.
+        cyw43_arch_deinit();
+        otaServer->rebootIntoUpdate();
+    }
+}
+
+#endif  // SHOW_OTA
 
 static void doRtcRead() {
     int64_t offset;
@@ -385,6 +526,9 @@ static void doRtcRead() {
 
 static void core1Main() {
     bool radio = false;
+#if SHOW_OTA
+    otaInit();
+#endif
 #if SHOW_WIFI
     radio = radioStart();
 #endif
@@ -420,6 +564,9 @@ static void core1Main() {
                 nextWifi = time_us_64() + kWifiRetryUs;
             }
             update([&](TimeStatus& s) { s.wifiUp = up; });
+#if SHOW_OTA
+            otaPoll(up);
+#endif
             if (up && (now >= nextNtp || ntpWanted)) {
                 ntpWanted = false;
                 int64_t offset, rtt;
@@ -466,6 +613,16 @@ void TimeService::start() {
     multicore_launch_core1(core1Main);
     while (multicore_fifo_pop_blocking() != kReady) {
     }
+#if SHOW_OTA
+    //
+    // Core 1 writes the flash during an update, and core 0 runs from it, so
+    // core 0 has to be ready to be paused for each write. (This uses the
+    // multicore FIFO, so it comes after the ready signal above.)
+    core0Lockable = flash_safe_execute_core_init();
+    if (!core0Lockable) {
+        printf("OTA: couldn't set core 0 up for flash writes; no updates\n");
+    }
+#endif
 }
 
 //

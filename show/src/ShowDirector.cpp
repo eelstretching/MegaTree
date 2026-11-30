@@ -8,6 +8,7 @@
 namespace show {
 
 bool ShowDirector::update(uint64_t frameUs) {
+    TimeService::noteFrame();
     pos = locate((int64_t)frameUs, hours, alwaysOn);
     if (!clock.valid()) {
         //
@@ -84,6 +85,22 @@ void ShowDirector::printStatus() {
         printf(" (%lu FAILED)", (unsigned long)ts.ntpBad);
     }
     printf("\n");
+    if (ts.ota) {
+        static const char* const slots[] = {"A", "B"};
+        if (ts.otaSlot < 0 || ts.otaSlot > 1) {
+            printf("      OTA: no partition table, so no updates over WiFi "
+                   "(see show/OTA.md)\n");
+        } else {
+            printf("      OTA: %s.local, slot %s, %s, update server %s",
+                   TimeService::hostName(), slots[ts.otaSlot],
+                   ts.otaTrial ? "TRIAL (not committed yet)" : "committed",
+                   ts.otaListening ? "listening" : "not up");
+            if (ts.otaFailures > 0) {
+                printf(" (%lu pushes FAILED)", (unsigned long)ts.otaFailures);
+            }
+            printf("\n");
+        }
+    }
 }
 
 void ShowDirector::printHelp() {

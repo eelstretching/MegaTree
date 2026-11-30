@@ -69,6 +69,10 @@ set(SHOW_WIFI_PASSWORD "mypassword")
 or pass `-DSHOW_WIFI_SSID=... -DSHOW_WIFI_PASSWORD=...` to cmake. With no SSID
 the props build without the network and go by their DS3231s alone.
 
+Processor board builds with WiFi also take new firmware over the WiFi, with
+A/B slots and automatic rollback: `show/push.py tree`. See [OTA.md](OTA.md)
+for the one-time USB setup per board.
+
 ## Building and flashing
 
 ```sh

@@ -59,6 +59,16 @@ struct TimeStatus {
     /// @brief How far the latest RTC read moved the clock (how far the
     /// Pico's own crystal had drifted since the read before).
     int64_t rtcStepUs = 0;
+    /// @brief Over-the-air updates (processor board WiFi builds, see
+    /// show/OTA.md). otaSlot is the flash slot we run from (0 = A, 1 = B,
+    /// -1 = no partition table, so no OTA); otaTrial means a freshly pushed
+    /// image that hasn't committed yet, so the bootrom will roll it back
+    /// unless it does; otaListening means the update server is up.
+    bool ota = false;
+    int8_t otaSlot = -1;
+    bool otaTrial = false;
+    bool otaListening = false;
+    uint32_t otaFailures = 0;
 };
 
 /// @brief The time keeper on core 1. There's only one, so it's all static.
@@ -74,6 +84,15 @@ class TimeService {
 
     /// @brief Asks core 1 for an NTP sync as soon as it can.
     static void requestNtp();
+
+    /// @brief Core 0 calls this once a frame (ShowDirector::update does).
+    /// A freshly pushed image only commits once core 0 is drawing frames as
+    /// well as the WiFi and update server being up.
+    static void noteFrame();
+
+    /// @brief The name the prop answers to on the network (name.local), or
+    /// "" in builds without OTA.
+    static const char* hostName();
 };
 
 /// @brief Core 0's view of the show time, in microseconds since 1970 (UTC).
