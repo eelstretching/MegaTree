@@ -122,6 +122,19 @@ Position locate(int64_t unixUs, const ShowHours& hours = ShowHours(),
 void localTime(int64_t unixUs, int32_t utcOffsetMinutes, int& year,
                int& month, int& day, int& hour, int& minute, int& second);
 
+/// @brief The first night of Hanukkah 2026, as a local date: the first
+/// candle is lit at sundown on Friday 4 December (25 Kislev 5787 begins), and
+/// the eighth on Friday 11 December. The show runs in the evening, after
+/// sundown, so the date of the show is the date the candles are lit.
+constexpr int kHanukkahYear = 2026;
+constexpr int kHanukkahMonth = 12;
+constexpr int kHanukkahDay = 4;
+
+/// @brief Which night of Hanukkah it is on the local date of a time.
+/// @return 1 to 8 (the number of candles to light, not counting the
+/// shamash), or 0 if it isn't Hanukkah
+int hanukkahNight(int64_t unixUs, int32_t utcOffsetMinutes);
+
 /// @brief Seconds since 1970 for a UTC date and time.
 int64_t toUnixSeconds(int year, int month, int day, int hour, int minute,
                       int second);

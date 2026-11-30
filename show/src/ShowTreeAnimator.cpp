@@ -53,6 +53,13 @@ bool ShowTreeAnimator::step() {
             current->finish();
         }
         current = scenes[pos.scene];
+        if (menorah != nullptr && pos.scene == GREETINGS) {
+            int night = director.hanukkahNight();
+            if (night > 0) {
+                menorah->setNight(night);
+                current = menorah;
+            }
+        }
         canvas->clear();
         if (current != nullptr) {
             //

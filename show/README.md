@@ -28,6 +28,13 @@ number of color sets, each two or more colors that the bands take in turn
 easing into each other. How many bands, how far they wind and how fast they
 turn are `SweepingBands::Shape`, set in ShowTree.cpp and ShowMiniTree.cpp.
 
+On the eight nights of Hanukkah (4 to 11 December 2026, by the local date,
+since the show starts after sundown) the MegaTree shows a menorah in place of
+Greetings: a gold stand with the shamash raised in the middle and that night's
+candles, right most first as seen from the street. The shamash lights first,
+then the night's candles one by one, then the flames just flicker. The other
+props keep their Greetings.
+
 Every scene fades in from black and out to black over 0.75 s, which hides
 small differences between the props' clocks. Effects that go by the clock
 (Starlight, Leap, ArchGlow, ArchFire...) start at the moment their scene
@@ -106,6 +113,8 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `G n` | Jump to scene n (1-7) now. Puts this prop out of step until `N`. |
 | `N` | Back to normal |
 | `T` | Ask for NTP now |
+| `M` | MegaTree only: show the menorah now, with tonight's candles (all 8 if it isn't Hanukkah). Out of step until `N`. |
+| `M n` | The same with n candles (1-8). Until `N`, every Hanukkah scene lights n, so `A` then `M 3` shows night 3 each time round. |
 
 Each prop also prints a status line at every scene change and once a minute.
 The "NTP moved the clock" figure is roughly how far the DS3231 drifted since
