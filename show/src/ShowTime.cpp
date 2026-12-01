@@ -134,7 +134,48 @@ static int64_t currentOffset() {
 
 static Ds3231* rtc = nullptr;
 
+/// @brief Frees an I2C bus that a DS3231 is holding. If we reset in the
+/// middle of reading it, the DS3231 (which runs on, on its battery) can be
+/// left half way through sending a byte, holding SDA low and waiting for
+/// clocks that never come, and it then ignores us until it loses power. Up
+/// to nine clocks on SCL let it finish the byte, and a stop condition ends
+/// the transfer.
+static void rtcBusRecover() {
+    gpio_init(SHOW_RTC_SDA_PIN);
+    gpio_init(SHOW_RTC_SCL_PIN);
+    gpio_pull_up(SHOW_RTC_SDA_PIN);
+    gpio_pull_up(SHOW_RTC_SCL_PIN);
+    // Open drain by hand: drive low by switching the pin to an output (its
+    // output value is 0), let it float high by switching it back to an input.
+    gpio_put(SHOW_RTC_SDA_PIN, 0);
+    gpio_put(SHOW_RTC_SCL_PIN, 0);
+    gpio_set_dir(SHOW_RTC_SDA_PIN, GPIO_IN);
+    gpio_set_dir(SHOW_RTC_SCL_PIN, GPIO_IN);
+    sleep_us(10);
+    if (gpio_get(SHOW_RTC_SDA_PIN)) {
+        return;  // The bus is free.
+    }
+    int clocks = 0;
+    while (!gpio_get(SHOW_RTC_SDA_PIN) && clocks < 9) {
+        gpio_set_dir(SHOW_RTC_SCL_PIN, GPIO_OUT);
+        sleep_us(5);
+        gpio_set_dir(SHOW_RTC_SCL_PIN, GPIO_IN);
+        sleep_us(5);
+        clocks++;
+    }
+    // A stop: SDA low to high while SCL is high.
+    gpio_set_dir(SHOW_RTC_SDA_PIN, GPIO_OUT);
+    sleep_us(5);
+    gpio_set_dir(SHOW_RTC_SCL_PIN, GPIO_IN);
+    sleep_us(5);
+    gpio_set_dir(SHOW_RTC_SDA_PIN, GPIO_IN);
+    sleep_us(5);
+    printf("Time: the DS3231 was holding the I2C bus; %d clocks %s it\n",
+           clocks, gpio_get(SHOW_RTC_SDA_PIN) ? "freed" : "did NOT free");
+}
+
 static bool rtcStart() {
+    rtcBusRecover();
     i2c_init(I2C_INSTANCE(SHOW_RTC_I2C), 100 * 1000);
     gpio_set_function(SHOW_RTC_SDA_PIN, GPIO_FUNC_I2C);
     gpio_set_function(SHOW_RTC_SCL_PIN, GPIO_FUNC_I2C);
@@ -570,6 +611,11 @@ static void core1Main() {
     // The radio has its PIO state machine; core 0 can claim the rest.
     multicore_fifo_push_blocking(kReady);
 
+#if SHOW_OTA
+    //
+    // Before the RTC, so a DS3231 that misbehaves can't hold up the commit.
+    otaCommitLocalTrial();
+#endif
     bool rtcOk = rtcStart();
     update([&](TimeStatus& s) { s.rtcOk = rtcOk; });
     if (rtcOk) {
@@ -581,9 +627,6 @@ static void core1Main() {
                d, h, mi, s);
     }
 
-#if SHOW_OTA
-    otaCommitLocalTrial();
-#endif
     uint64_t nextRtc = time_us_64() + kRtcReadEveryUs;
 #if SHOW_WIFI
     uint64_t nextNtp = 0;
