@@ -186,6 +186,11 @@ static bool rtcBusRecover() {
 }
 
 static bool rtcStart() {
+#if SHOW_NO_RTC
+    printf("Time: built with SHOW_RTC=OFF, so no DS3231; the time comes from "
+           "NTP\n");
+    return false;
+#endif
     printf("Time: looking for the DS3231 on I2C%d (GPIO%d/%d)\n", SHOW_RTC_I2C,
            SHOW_RTC_SDA_PIN, SHOW_RTC_SCL_PIN);
     if (!rtcBusRecover()) {
