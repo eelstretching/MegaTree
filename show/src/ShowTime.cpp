@@ -124,7 +124,6 @@ static void watchCore1() {
     uint64_t now = time_us_64();
     if (stuckReboots > 0 && now > kHealthyUs && now - beat < kCore1StuckUs) {
         stuckReboots = 0;
-        watchdog_hw->scratch[1] = 0;
     }
     //
     // A trial that hasn't committed is the bootrom's to roll back.
@@ -1075,7 +1074,11 @@ void TimeService::printHealth() {
 void TimeService::start() {
     critical_section_init(&lock);
     ShowLog::init();
+    //
+    // Read and clear at once: only a stuck-core reboot sets it, so any other
+    // reboot after this one (a USB load, a push, a power cut) starts at 0.
     uint32_t stuck = watchdog_hw->scratch[1];
+    watchdog_hw->scratch[1] = 0;
     if ((stuck & 0xffff0000u) == kStuckMagic) {
         stuckReboots = stuck & 0xffu;
         showLog("Show: rebooted because core 1 was stuck (%lu in a row)",
