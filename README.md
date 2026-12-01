@@ -4,6 +4,9 @@ The Christmas mega-tree animation from PicoLEDs' `examples/MegaTree`, as a
 standalone Raspberry Pi Pico VS Code extension project that builds for the
 universal-strip-controller board.
 
+**To build for the LED processor board** (the show on the lawn), see
+[Building for the processor board (command line)](#building-for-the-processor-board-command-line).
+
 ## Dependencies
 
 Both are expected as sibling checkouts next to this one; override either
@@ -113,10 +116,91 @@ innermost ring first on one output.
 The `StarTopper` program runs them on GPIO11. Set `WIRING_CHECK` to 1 in
 `StarTopper.cpp` to run only the wiring check.
 
-## Building
+## Building for the processor board (command line)
 
-Open the folder in VS Code with the Raspberry Pi Pico extension and use
-**Compile Project**, or from a terminal with the extension's tools on `PATH`:
+Everything for the lawn (the show, the test programs) builds for the LED
+processor board like this. Run it all from the MegaTree directory.
+
+**1. Get the latest of everything.** MegaTree builds against its neighbours,
+so pull all four:
+
+```sh
+for r in . ../PicoLEDs ../led-processor-board ../universal-strip-controller; do git -C $r pull; done
+```
+
+They have to sit side by side:
+
+```
+PicoLEDs/  MegaTree/  led-processor-board/  universal-strip-controller/
+```
+
+**2. Configure** (the first time, and again after a `git pull` that changes
+any `CMakeLists.txt`; it's harmless to run every time):
+
+```sh
+cmake --preset processor-board
+```
+
+That makes `build-pb/`. With the VS Code Pico extension installed
+(`~/.pico-sdk`), cmake finds the SDK and the Arm compiler by itself.
+Without it, put `PICO_SDK_PATH=/path/to/pico-sdk` (2.3.x) in front.
+
+Check what it printed about the show:
+
+- `Show: over-the-air updates on`: it found `show/wifi_secrets.cmake`, so
+  the show firmware has WiFi, NTP and OTA. This is the normal build.
+- `Show: no SHOW_WIFI_SSID`: no WiFi file, so you get rtc-only builds.
+
+**3. Build** what you need (or everything with plain `ninja -C build-pb`):
+
+```sh
+ninja -C build-pb ShowTree ShowArches1 ShowArches2 ShowMiniTree
+```
+
+**4. Flash** over USB, with the board plugged in and running:
+
+```sh
+picotool load -f -x build-pb/ShowTree.uf2
+```
+
+or, for a board that already has the OTA partition table and a WiFi build,
+over the WiFi: `show/push.py tree` (see [show/OTA.md](show/OTA.md); a brand
+new board needs `ota_partitions.uf2` loaded over USB first).
+
+### What gets built
+
+Every `.uf2` lands in `build-pb/`:
+
+| Target | What it is |
+| --- | --- |
+| `ShowTree` | The show: MegaTree and star topper |
+| `ShowArches1`, `ShowArches2` | The show: arches 1-3 and 4-6 |
+| `ShowMiniTree` | The show: the mini tree |
+| `MegaTree` | The old standalone tree animations |
+| `LeapingArches`, `ArchPatternTest` | Arch animations; arch pattern test (`n`/`p`/space/`+`/`-`) |
+| `MiniTreeCheck` | Mini tree wiring check |
+| `StarTopper`, `TopperOrder`, `TopperOrderMini` | Star topper animations; topper pixel order checks |
+| `NewYear` | The New Year's Eve countdown |
+
+### Rtc-only builds (no WiFi)
+
+The show firmware with no WiFi, which keeps time from the DS3231 alone. To
+make one without moving `show/wifi_secrets.cmake` out of the way, use a
+second build directory with the SSID blanked:
+
+```sh
+cmake --preset processor-board -B build-rtc -DSHOW_WIFI_SSID=
+ninja -C build-rtc ShowTree
+picotool load -f -x build-rtc/ShowTree.uf2
+```
+
+It should print `Show: no SHOW_WIFI_SSID`. Loading one onto an OTA board
+wipes its OTA slot; load the WiFi build over USB again to get OTA back.
+
+## Building for the universal strip controller
+
+The default board is the universal-strip-controller. Open the folder in VS
+Code with the Raspberry Pi Pico extension and use **Compile Project**, or from a terminal with the extension's tools on `PATH`:
 
 ```sh
 cmake -B build -G Ninja
