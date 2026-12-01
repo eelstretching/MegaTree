@@ -36,7 +36,7 @@ endif()
 target_include_directories(Show PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
 target_link_libraries(Show PUBLIC
     ShowSchedule
-    usc_ds3231
+    ds3231
     hardware_i2c
     pico_multicore
     pico_stdlib

@@ -1,10 +1,11 @@
 # MegaTree
 
-The Christmas mega-tree animation from PicoLEDs' `examples/MegaTree`, as a
-standalone Raspberry Pi Pico VS Code extension project that builds for the
-universal-strip-controller board.
+The Christmas show for the lawn (the MegaTree, its topper, the arches and the
+mini tree), started from PicoLEDs' `examples/MegaTree`, as a standalone
+Raspberry Pi Pico VS Code extension project that builds for the LED processor
+board.
 
-**To build for the LED processor board** (the show on the lawn), see
+To build it, see
 [Building for the processor board (command line)](#building-for-the-processor-board-command-line).
 
 ## Dependencies
@@ -15,19 +16,18 @@ path at configure time if they live elsewhere.
 | What | Default path | CMake override |
 |---|---|---|
 | [PicoLEDs](https://github.com/eelstretching/PicoLEDs) (animation library) | `../PicoLEDs` | `-DPICOLEDS_PATH=...` |
-| universal-strip-controller firmware (board headers, `StatusLights` driver) | `../universal-strip-controller/firmware` | `-DUSC_FIRMWARE_PATH=...` |
+| [led-processor-board](https://github.com/eelstretching/led-processor-board) firmware (board header, DS3231 driver) | `../led-processor-board/firmware` | `-DLPB_FIRMWARE_PATH=...` |
 
 ## Board
 
-`PICO_BOARD` defaults to `universal_strip_controller`. Use
-`-DPICO_BOARD=waveshare_core2350b_prototype` for the prototype breakout.
+`PICO_BOARD` defaults to `led_processor_board`. The show also builds for a
+Pico 2 W with `-DPICO_BOARD=pico2_w`. (MegaTree used to build for the
+universal-strip-controller too; that board has been dropped.)
 
 ## Changes from the PicoLEDs example
 
 - Strips start at GPIO0 rather than GPIO2. The Pico build avoided GPIO0/1
   for UART0; on this board they're LED outputs and stdio UART is on GPIO36/37.
-- The startup "I'm alive" blink uses the board's first status light via
-  `StatusLights` instead of the SDK's `pico_status_led`.
 - Only the MegaTree program is included. `MicroTree` and `CanvasTest` stay
   in PicoLEDs.
 
@@ -122,16 +122,16 @@ Everything for the lawn (the show, the test programs) builds for the LED
 processor board like this. Run it all from the MegaTree directory.
 
 **1. Get the latest of everything.** MegaTree builds against its neighbours,
-so pull all four:
+so pull all three:
 
 ```sh
-for r in . ../PicoLEDs ../led-processor-board ../universal-strip-controller; do git -C $r pull; done
+for r in . ../PicoLEDs ../led-processor-board; do git -C $r pull; done
 ```
 
 They have to sit side by side:
 
 ```
-PicoLEDs/  MegaTree/  led-processor-board/  universal-strip-controller/
+PicoLEDs/  MegaTree/  led-processor-board/
 ```
 
 **2. Configure** (the first time, and again after a `git pull` that changes
@@ -197,16 +197,6 @@ picotool load -f -x build-rtc/ShowTree.uf2
 It should print `Show: no SHOW_WIFI_SSID`. Loading one onto an OTA board
 wipes its OTA slot; load the WiFi build over USB again to get OTA back.
 
-## Building for the universal strip controller
-
-The default board is the universal-strip-controller. Open the folder in VS
-Code with the Raspberry Pi Pico extension and use **Compile Project**, or from a terminal with the extension's tools on `PATH`:
-
-```sh
-cmake -B build -G Ninja
-ninja -C build
-```
-
 ## New Year's Eve countdown
 
 `NewYear` is a separate firmware for New Year's Eve, built from `NewYear.cpp`
@@ -227,7 +217,7 @@ The time comes from the board's DS3231 RTC, which keeps UTC. Set
 | `N` | Stop rehearsing and go back to the real time |
 | `S` | Print the status |
 
-Status light 0 is green when the show knows the time and red when it doesn't.
+`S` also says whether the show knows the time.
 
 It needs PicoLEDs with `TwinkleFox` and `Fireworks2D`
 (eelstretching/PicoLEDs#2).
