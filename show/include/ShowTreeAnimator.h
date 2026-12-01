@@ -5,6 +5,7 @@
 
 #include "Animator.h"
 #include "Menorah.h"
+#include "SantaFlight.h"
 #include "ShowDirector.h"
 #include "Topper.h"
 #include "TopperAnimation.h"
@@ -54,6 +55,7 @@ class ShowTreeAnimator : public Animator {
     Animation* current = nullptr;
     ShowTopper* topper = nullptr;
     Menorah* menorah = nullptr;
+    SantaFlight* santa = nullptr;
 
    public:
     /// @param canvas the tree
@@ -76,6 +78,15 @@ class ShowTreeAnimator : public Animator {
     void setMenorah(Menorah* m) {
         menorah = m;
         director.enableMenorah();
+    }
+
+    /// @brief Plays Santa's flights in a scene, and turns on the director's
+    /// F command, which jumps to that scene and sends Santa straight away.
+    void setSanta(SceneId scene, SantaFlight* s) {
+        santa = s;
+        scenes[scene] = s;
+        director.enableSanta(scene, s->getFirstUs(), s->getEveryUs(),
+                             s->flightUs());
     }
 
     uint64_t clockUs() override { return director.clockUs(); }

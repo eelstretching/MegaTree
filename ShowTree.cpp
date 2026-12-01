@@ -11,7 +11,8 @@
 // WiFi details go in show/wifi_secrets.cmake (not in git), see the README.
 //
 // Over USB serial: S status, A run all the time (daytime testing), G n go to
-// scene n, N back to normal, T NTP now, M [n] menorah now (with n candles).
+// scene n, N back to normal, T NTP now, M [n] menorah now (with n candles),
+// F Santa and his reindeer fly across now.
 #include <stdio.h>
 
 #include <vector>
@@ -25,6 +26,7 @@
 #include "Pinwheel.h"
 #include "PointChase.h"
 #include "RingChase.h"
+#include "SantaFlight.h"
 #include "ColorWipe.h"
 #include "ShowDirector.h"
 #include "ShowTime.h"
@@ -61,6 +63,17 @@ using namespace show;
 #define SHOW_TOPPER 1
 #endif
 #define TOPPER_PIN 35
+
+// Santa's sleigh and reindeer fly across the Hearth glow this many seconds
+// into Hearth, and again every SANTA_EVERY_S seconds after (1:00, 3:00 and
+// 5:00 of its 6 minutes). Each flight takes about 25 seconds. Set
+// SANTA_FIRST_S to -1 for flights only on F.
+#ifndef SANTA_FIRST_S
+#define SANTA_FIRST_S 60
+#endif
+#ifndef SANTA_EVERY_S
+#define SANTA_EVERY_S 120
+#endif
 #define TOPPER_BRIGHTNESS 32
 
 int main() {
@@ -105,9 +118,16 @@ int main() {
     ShowTreeAnimator tree(&canvas, director, BRIGHTNESS, FPS);
 
     //
-    // Hearth: the calm gold glow with warm white glints.
+    // Hearth: the calm gold glow with warm white glints, and Santa.
     Starlight starlight(&canvas);
-    tree.set(HEARTH, &starlight);
+    //
+    // Now and then the glow dims and Santa's sleigh, with Rudolph and Dasher,
+    // flies across it from right to left, climbing as it goes, with gold
+    // sparkles trailing behind (show/include/SantaTeam.h). F sends him now.
+    SantaFlight santaOverHearth(&canvas, &starlight,
+                                SANTA_FIRST_S * kUsPerSecond,
+                                SANTA_EVERY_S * kUsPerSecond);
+    tree.setSanta(HEARTH, &santaOverHearth);
 
     //
     // Classic: old-fashioned multicolor bulbs on slo-glo.

@@ -123,6 +123,11 @@ void ShowDirector::printHelp() {
         printf("  M n  the same with n candles (1-8); until N, every Hanukkah\n"
                "       scene lights n\n");
     }
+    if (hasSanta) {
+        printf("  F    Santa and his reindeer fly across the tree now, in %s\n"
+               "       (out of step until N)\n",
+               kScenes[santaScene].name);
+    }
     printf("  ?    this help\n");
     printf("Show hours: %02d:%02d to %02d:%02d local (UTC%+d), dark otherwise\n",
            (int)(hours.startMinute / 60), (int)(hours.startMinute % 60),
@@ -133,6 +138,24 @@ void ShowDirector::printHelp() {
                "nights\n",
                kScenes[GREETINGS].name, kHanukkahYear, kHanukkahMonth,
                kHanukkahDay);
+    }
+    if (hasSanta) {
+        printf("Santa: ");
+        if (santaFirstUs < 0) {
+            printf("only on F");
+        } else {
+            printf("flies over %s at", kScenes[santaScene].name);
+            int64_t sceneUs = (int64_t)kScenes[santaScene].seconds * kUsPerSecond;
+            for (int64_t t = santaFirstUs; t + santaFlightUs <= sceneUs;
+                 t += santaEveryUs) {
+                printf(" ");
+                printDuration(t);
+                if (santaEveryUs <= 0) {
+                    break;
+                }
+            }
+        }
+        printf(" (%d s each)\n", (int)(santaFlightUs / kUsPerSecond));
     }
     printf("Scenes:");
     for (int i = 0; i < NUM_SCENES; i++) {
@@ -209,6 +232,17 @@ void ShowDirector::command(const char* cmd) {
                    n, n == 1 ? "" : "s");
             break;
         }
+        case 'F':
+        case 'f':
+            if (!hasSanta) {
+                printHelp();
+                break;
+            }
+            goToScene(santaScene);
+            santaAsked = true;
+            printf("Santa's on his way (out of step with the other props "
+                   "until N)\n");
+            break;
         case 'N':
         case 'n':
             clock.setTestOffsetUs(0);
