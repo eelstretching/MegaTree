@@ -534,6 +534,25 @@ static void wifiCameUp() {
 // DHCP then never gets the chance. Only after this long is it started over.
 static constexpr uint64_t kJoinGiveUpUs = 3ull * 60 * 1000000;
 
+//
+// A link that says it's up can still pass no traffic: after a quick re-join
+// (a pushed update's boot, a rollback) the access point can be holding this
+// board's old session, and lets the new one take an address and then drops
+// everything. A failed NTP sync on a link that says it's up is the sign, so
+// leave the network and join it again, at most this often (so a router that
+// has lost the internet doesn't get a re-join every few minutes).
+static constexpr uint64_t kRejoinEveryUs = 10ull * 60 * 1000000;
+
+/// @brief Leaves the network, so the main loop joins it again from scratch.
+static void wifiLeave() {
+    cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+    uint64_t until = time_us_64() + 500000;
+    while (time_us_64() < until) {
+        cyw43_arch_poll();
+        sleep_ms(1);
+    }
+}
+
 /// @brief How long the radio is held powered off before it's brought up.
 static constexpr uint32_t kRadioOffMs = 250;
 
@@ -730,12 +749,7 @@ static void otaPoll(bool wifiIsUp) {
         // new image joins again within seconds, and if the AP still holds
         // this board's old session it can let the new one join and take an
         // address and then pass it no traffic.
-        cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
-        uint64_t until = time_us_64() + 300000;
-        while (time_us_64() < until) {
-            cyw43_arch_poll();
-            sleep_ms(1);
-        }
+        wifiLeave();
         sleep_ms(100);  // Let the USB serial drain.
         cyw43_arch_deinit();
         watchdog_hw->scratch[0] = kPushedMagic;
@@ -789,6 +803,7 @@ static void core1Main() {
     uint64_t nextNtp = 0;
     uint64_t nextWifi = 0;
     uint64_t joinStartedUs = 0;
+    uint64_t lastRejoinUs = 0;
     bool wasUp = false;
 #endif
     while (true) {
@@ -840,8 +855,18 @@ static void core1Main() {
                     nextNtp = time_us_64() + (rtcOk ? kNtpEveryUs : kNtpEveryNoRtcUs);
                 } else {
                     update([&](TimeStatus& s) { s.ntpBad++; });
-                    printf("Time: NTP failed; trying again in 5 minutes\n");
-                    nextNtp = time_us_64() + kNtpRetryUs;
+                    uint64_t t = time_us_64();
+                    if (lastRejoinUs == 0 || t - lastRejoinUs >= kRejoinEveryUs) {
+                        printf("Time: NTP failed on a link that says it's up; "
+                               "leaving the WiFi and joining again\n");
+                        lastRejoinUs = t;
+                        wifiLeave();
+                        nextWifi = 0;
+                        nextNtp = 0;
+                    } else {
+                        printf("Time: NTP failed; trying again in 5 minutes\n");
+                        nextNtp = t + kNtpRetryUs;
+                    }
                 }
             }
         }
