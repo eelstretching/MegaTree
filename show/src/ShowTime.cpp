@@ -61,6 +61,7 @@ static constexpr uint64_t kNtpEveryUs = 4ull * 3600 * 1000000;
 static constexpr uint64_t kNtpEveryNoRtcUs = 30ull * 60 * 1000000;
 static constexpr uint64_t kNtpRetryUs = 5ull * 60 * 1000000;
 static constexpr uint64_t kWifiRetryUs = 60ull * 1000000;
+static constexpr uint8_t kQuickRetryS[] = {1, 2, 4, 8};
 
 static constexpr uint32_t kReady = 0x5157AB1E;
 
@@ -589,7 +590,7 @@ static bool wifiConnect() {
         r = join(CYW43_AUTH_WPA3_WPA2_AES_PSK);
     }
     if (r != 0) {
-        tlog("Time: not on WiFi yet (%d); checking again in a minute\n", r);
+        tlog("Time: not on WiFi yet (%d)\n", r);
         return false;
     }
     return true;
@@ -938,6 +939,7 @@ static void core1Main() {
     uint64_t nextWifi = 0;
     uint64_t joinStartedUs = 0;
     uint64_t lastRejoinUs = 0;
+    uint32_t quickRetries = 0;
     bool wasUp = false;
 #endif
     while (true) {
@@ -955,6 +957,7 @@ static void core1Main() {
                 bool underway =
                     (link == CYW43_LINK_JOIN || link == CYW43_LINK_NOIP) &&
                     now - joinStartedUs < kJoinGiveUpUs;
+                uint64_t wait = kWifiRetryUs;
                 if (underway) {
                     tlog("Time: WiFi still %s; leaving it to finish\n",
                            linkName(link));
@@ -962,8 +965,23 @@ static void core1Main() {
                     joinStartedUs = time_us_64();
                     at("joining WiFi");
                     up = wifiConnect();
+                    //
+                    // An access point can turn down a join that comes
+                    // seconds after the last one (as after a pushed update's
+                    // reboot) and take the next a little later, and a pushed
+                    // trial has only 16.7 s to get on the WiFi. So the first
+                    // few retries come quickly, and only then once a minute.
+                    if (up) {
+                        quickRetries = 0;
+                    } else if (quickRetries < count_of(kQuickRetryS)) {
+                        wait = kQuickRetryS[quickRetries++] * 1000000ull;
+                    }
+                    if (!up) {
+                        tlog("Time: trying the WiFi again in %llu s\n",
+                             (unsigned long long)(wait / 1000000));
+                    }
                 }
-                nextWifi = time_us_64() + kWifiRetryUs;
+                nextWifi = time_us_64() + wait;
             }
             if (up && !wasUp) {
                 wifiCameUp();
@@ -1002,6 +1020,7 @@ static void core1Main() {
                                "leaving the WiFi and joining again\n");
                         lastRejoinUs = t;
                         wifiLeave();
+                        quickRetries = 0;
                         nextWifi = 0;
                         nextNtp = 0;
                     } else {
