@@ -12,7 +12,7 @@
 namespace show {
 
 static constexpr uint32_t kLines = 128;
-static constexpr uint32_t kText = 116;
+static constexpr uint32_t kText = 180;
 static constexpr uint32_t kMagic = 0x5ab1e106u;
 
 struct Entry {

@@ -33,6 +33,7 @@
 #include "lwip/netif.h"
 #include "ota.hpp"
 #include "hardware/structs/watchdog.h"
+#include "pico/bootrom.h"
 #include "pico/flash.h"
 #endif
 
@@ -747,14 +748,51 @@ static void otaInit() {
 
 static void core1CheckIrqs();
 
+//
+// The commit came back with core 1's interrupts off (PRIMASK set). This is
+// ota::commit() done here instead, noting PRIMASK at each step so the log
+// says which one leaves them off.
+static uint32_t primask() {
+    uint32_t v;
+    __asm volatile("mrs %0, primask" : "=r"(v));
+    return v;
+}
+alignas(4) static uint8_t buyArea[4096];
+struct CheckedBuy {
+    int rc;
+    uint32_t pmIn;
+    uint32_t pmOut;
+};
+static void __no_inline_not_in_flash_func(doCheckedBuy)(void* arg) {
+    CheckedBuy* b = (CheckedBuy*)arg;
+    b->pmIn = primask();
+    b->rc = rom_explicit_buy(buyArea, sizeof(buyArea));
+    b->pmOut = primask();
+}
+static bool checkedCommit() {
+    if (!ota::bootState().trial) {
+        return true;
+    }
+    CheckedBuy b = {-1, 9, 9};
+    uint32_t pmBefore = primask();
+    int rc = flash_safe_execute(doCheckedBuy, &b, 1000);
+    uint32_t pmAfter = primask();
+    tlog("OTA: buy rc %d/%d; primask before %lu, in %lu, after rom %lu, "
+         "after %lu\n",
+         rc, b.rc, (unsigned long)pmBefore, (unsigned long)b.pmIn,
+         (unsigned long)b.pmOut, (unsigned long)pmAfter);
+    return rc == PICO_OK && b.rc == 0 && !ota::bootState().trial;
+}
+
 static void otaCommit() {
     tlog("OTA: committing (core 0 %s, %lu frames drawn)\n",
            core0Lockable ? "ready to pause" : "NOT set up to pause",
            (unsigned long)framesDrawn);
     stdio_flush();
     sleep_ms(50);  // Let it reach the laptop, in case the commit hangs.
-    bool bought = ota::commit();
+    bool bought = checkedCommit();
     core1CheckIrqs();
+    core1CheckIrqs();  // Again: says whether the first one's fix held.
     if (bought) {
         otaCommitted = true;
         update([&](TimeStatus& s) { s.otaTrial = false; });
@@ -913,23 +951,22 @@ static void core1SamplerStart() {
 // the sampler is still ticking; if not, it logs what it found, once per
 // kind, and puts it right.
 static void core1CheckIrqs() {
-    uint32_t primask, basepri;
-    __asm volatile("mrs %0, primask" : "=r"(primask));
+    uint32_t pm, basepri;
+    __asm volatile("mrs %0, primask" : "=r"(pm));
     __asm volatile("mrs %0, basepri" : "=r"(basepri));
     bool nvic = irq_is_enabled(TIMER1_IRQ_0);
     bool deep = scb_hw->scr & M33_SCR_SLEEPDEEP_BITS;
     bool armed = timer1_hw->armed & 1u;
     bool stale = sampledAtUs != 0 && time_us_64() - sampledAtUs > 3 * kSampleEveryUs;
-    if (!primask && !basepri && nvic && !deep && !stale) {
+    if (!pm && !basepri && nvic && !deep && !stale) {
         return;
     }
     static uint32_t reported = 0;
     if (reported < 8) {
         reported++;
-        tlog("Time: core 1 interrupts look wrong (%s): primask %lu basepri %lu "
-             "nvic %d sleepdeep %d alarm armed %d, last sample %llu ms ago; "
-             "fixing\n",
-             core1Where, (unsigned long)primask, (unsigned long)basepri, nvic,
+        tlog("IRQ FIX (%s): pm %lu bp %lu nvic %d deep %d armed %d, "
+             "sample %llu ms ago\n",
+             core1Where, (unsigned long)pm, (unsigned long)basepri, nvic,
              deep, armed,
              (unsigned long long)((time_us_64() - sampledAtUs) / 1000));
     }
