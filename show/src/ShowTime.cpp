@@ -8,6 +8,7 @@
 #include "ds3231.hpp"
 #include "hardware/gpio.h"
 #include "hardware/i2c.h"
+#include "hardware/watchdog.h"
 #include "pico/critical_section.h"
 #include "pico/multicore.h"
 #include "pico/util/queue.h"
@@ -79,6 +80,18 @@ static volatile bool ntpWanted = false;
 static volatile uint32_t framesDrawn = 0;
 
 //
+// Core 1's health, for S. Core 1 writes these without a lock (a word each),
+// core 0 only reads them.
+static volatile uint64_t core1BeatUs = 0;
+static const char* volatile core1Where = "starting";
+static volatile uint32_t core1Beats = 0;
+
+static inline void at(const char* where) {
+    core1Where = where;
+    core1BeatUs = time_us_64();
+}
+
+//
 // Core 1 never prints itself. During an update it pauses core 0 for every
 // flash write, and if core 0 is paused while it holds the USB serial lock
 // (or is part way through a USB transfer), core 1's next print can wedge it
@@ -121,9 +134,58 @@ static void logDrain(int most) {
     }
 }
 
+//
+// Core 0 watches core 1's heartbeat. If core 1 stops for this long, it's
+// hung (no WiFi, no clock, no updates) and nothing on core 1 can fix that,
+// so core 0 reboots the board: a plain reboot has always brought it back.
+// Nothing core 1 does legitimately takes this long without a beat (a WiFi
+// join and an NTP sync both beat as they go).
+static constexpr uint64_t kCore1StuckUs = 30ull * 1000000;
+//
+// The reboots are counted in a watchdog scratch register (it survives a
+// reboot), so a board that hangs every time doesn't reboot for ever: after
+// this many in a row it gives up and just keeps the lights going. Ten
+// healthy minutes clears the count.
+static constexpr uint32_t kMaxStuckReboots = 5;
+static constexpr uint32_t kStuckMagic = 0x57c10000u;
+static constexpr uint64_t kHealthyUs = 10ull * 60 * 1000000;
+static uint32_t stuckReboots = 0;
+
+static bool trialPending();
+
+static void watchCore1() {
+    uint64_t beat = core1BeatUs;
+    uint64_t now = time_us_64();
+    if (stuckReboots > 0 && now > kHealthyUs && now - beat < kCore1StuckUs) {
+        stuckReboots = 0;
+        watchdog_hw->scratch[1] = 0;
+    }
+    //
+    // A trial that hasn't committed is the bootrom's to roll back.
+    if (beat == 0 || now - beat < kCore1StuckUs || trialPending()) {
+        return;
+    }
+    static bool gaveUp = false;
+    if (stuckReboots >= kMaxStuckReboots) {
+        if (!gaveUp) {
+            printf("Show: core 1 is stuck again (%s), after %lu reboots in a "
+                   "row; leaving it, the lights go on\n",
+                   core1Where, (unsigned long)stuckReboots);
+            gaveUp = true;
+        }
+        return;
+    }
+    printf("Show: core 1 has been stuck for %llu s (%s); rebooting\n",
+           (unsigned long long)((now - beat) / 1000000), core1Where);
+    watchdog_hw->scratch[1] = kStuckMagic | (stuckReboots + 1);
+    sleep_ms(50);  // Let the USB serial drain.
+    watchdog_reboot(0, 0, 0);
+}
+
 void TimeService::noteFrame() {
     framesDrawn = framesDrawn + 1;
     logDrain(4);
+    watchCore1();
 }
 
 #if SHOW_OTA
@@ -139,18 +201,6 @@ const char* TimeService::hostName() {
 #else
     return "";
 #endif
-}
-
-//
-// Core 1's health, for S. Core 1 writes these without a lock (a word each),
-// core 0 only reads them.
-static volatile uint64_t core1BeatUs = 0;
-static const char* volatile core1Where = "starting";
-static volatile uint32_t core1Beats = 0;
-
-static inline void at(const char* where) {
-    core1Where = where;
-    core1BeatUs = time_us_64();
 }
 
 TimeStatus TimeService::status() {
@@ -403,6 +453,7 @@ static void dnsFound(const char*, const ip_addr_t* ip, void* arg) {
 static bool pollUntil(volatile bool& done, uint64_t timeoutUs) {
     uint64_t deadline = time_us_64() + timeoutUs;
     while (!done && time_us_64() < deadline) {
+        core1BeatUs = time_us_64();
         cyw43_arch_poll();
         tight_loop_contents();
     }
@@ -821,6 +872,14 @@ static void otaPoll(bool wifiIsUp) {
 
 #endif  // SHOW_OTA
 
+static bool trialPending() {
+#if SHOW_OTA
+    return !otaCommitted;
+#else
+    return false;
+#endif
+}
+
 static void doRtcRead() {
     int64_t offset;
     if (!rtcRead(offset)) {
@@ -988,9 +1047,10 @@ static uint32_t untouched(const uint32_t* bottom, const uint32_t* top) {
 
 void TimeService::printHealth() {
     uint64_t ago = (time_us_64() - core1BeatUs) / 1000;
-    printf("      core 1: %s, %llu ms ago (loop %lu); stack never touched: "
-           "core 1 %lu of %u B, core 0 %lu B\n",
+    printf("      core 1: %s, %llu ms ago (loop %lu, stuck reboots %lu); stack "
+           "never touched: core 1 %lu of %u B, core 0 %lu B\n",
            core1Where, (unsigned long long)ago, (unsigned long)core1Beats,
+           (unsigned long)stuckReboots,
            (unsigned long)untouched(core1Stack, core1Stack + count_of(core1Stack)),
            (unsigned)sizeof(core1Stack),
            (unsigned long)untouched(core0StackBottom, __StackTop));
@@ -999,6 +1059,12 @@ void TimeService::printHealth() {
 void TimeService::start() {
     critical_section_init(&lock);
     queue_init(&logQueue, sizeof(LogLine), 48);
+    uint32_t stuck = watchdog_hw->scratch[1];
+    if ((stuck & 0xffff0000u) == kStuckMagic) {
+        stuckReboots = stuck & 0xffu;
+        printf("Show: rebooted because core 1 was stuck (%lu in a row)\n",
+               (unsigned long)stuckReboots);
+    }
     for (auto& w : core1Stack) {
         w = kStackPaint;
     }
