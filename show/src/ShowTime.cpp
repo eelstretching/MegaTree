@@ -819,6 +819,35 @@ static void otaCommit() {
     }
 }
 
+/// @brief Commits a trial with the WiFi up, then starts again from a clean
+/// boot. The bootrom's buy keeps interrupts off for about 200 ms while it
+/// rewrites flash, and a radio that's joined to a network doesn't survive
+/// that: core 1 was seen hanging in the cyw43 driver a couple of seconds
+/// after every such commit on the bench, even with interrupts put back
+/// right. A radio that's on but not joined (a USB-loaded trial's commit)
+/// is fine. So leave the network and shut the radio down first, buy, and
+/// reboot: the committed image then comes up from cold, with nothing
+/// half-done in the driver.
+static void otaCommitPushed() {
+    tlog("OTA: WiFi and update server are up on the trial; shutting the "
+         "radio down to commit\n");
+    at("OTA: shutting the radio down to commit");
+    wifiLeave();
+    cyw43_arch_deinit();
+    otaCommit();
+    at("OTA: rebooting after the commit");
+    tlog("OTA: rebooting to start the radio from cold\n");
+    uint64_t until = time_us_64() + 300000;
+    while (time_us_64() < until) {
+        sleep_ms(10);  // Core 0 drains the log to the laptop meanwhile.
+    }
+    stdio_flush();
+    watchdog_reboot(0, 0, 10);
+    while (true) {
+        tight_loop_contents();
+    }
+}
+
 /// @brief A trial that came over USB (the first install, or a reload), or a
 /// board with no partition table, has no WiFi-pushed image to protect: there
 /// may be nothing older to go back to, and then a failed WiFi join would
@@ -866,7 +895,7 @@ static void otaPoll(bool wifiIsUp) {
     }
     bool drawing = core0Lockable && framesDrawn >= kFramesBeforeCommit;
     if (!otaCommitted && drawing) {
-        otaCommit();
+        otaCommitPushed();
     }
     //
     // No pushes on top of a trial (it has to decide first), nor before core 0
