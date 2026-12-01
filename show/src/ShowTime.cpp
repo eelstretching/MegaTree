@@ -9,6 +9,8 @@
 #include "ds3231.hpp"
 #include "hardware/gpio.h"
 #include "hardware/i2c.h"
+#include "hardware/irq.h"
+#include "hardware/timer.h"
 #include "hardware/watchdog.h"
 #include "pico/critical_section.h"
 #include "pico/multicore.h"
@@ -854,7 +856,52 @@ static void doRtcRead() {
     update([&](TimeStatus& s) { s.rtcStepUs = step; });
 }
 
+//
+// A sampler for core 1: a timer interrupt on core 1, five times a second,
+// notes the instruction core 1 was running when it went off. When core 1
+// hangs, S shows where (look the address up with arm-none-eabi-addr2line
+// on the .elf that's running). If the samples stop too, core 1 is stuck
+// with interrupts off. It uses TIMER1's alarm 0, which nothing else does,
+// at a higher priority than everything else on core 1, so it also catches
+// an interrupt that keeps firing.
+static volatile uint32_t sampledPc = 0;
+static volatile uint32_t sampledLr = 0;
+static volatile uint64_t sampledAtUs = 0;
+static volatile uint32_t samples = 0;
+static constexpr uint32_t kSampleEveryUs = 200000;
+
+extern "C" void __attribute__((used)) showCore1SampleC(const uint32_t* frame) {
+    timer1_hw->intr = 1u << 0;
+    sampledLr = frame[5];
+    sampledPc = frame[6];
+    sampledAtUs = time_us_64();
+    samples = samples + 1;
+    timer1_hw->alarm[0] = timer1_hw->timerawl + kSampleEveryUs;
+}
+
+//
+// The exception frame (r0-r3, r12, lr, pc, xpsr) is on whichever stack the
+// interrupted code was using.
+extern "C" void __attribute__((naked)) showCore1SampleIsr() {
+    __asm volatile(
+        "tst lr, #4\n"
+        "ite eq\n"
+        "mrseq r0, msp\n"
+        "mrsne r0, psp\n"
+        "b showCore1SampleC\n");
+}
+
+static void core1SamplerStart() {
+    timer_hardware_alarm_claim(timer1_hw, 0);
+    irq_set_exclusive_handler(TIMER1_IRQ_0, showCore1SampleIsr);
+    irq_set_priority(TIMER1_IRQ_0, PICO_HIGHEST_IRQ_PRIORITY);
+    hw_set_bits(&timer1_hw->inte, 1u << 0);
+    irq_set_enabled(TIMER1_IRQ_0, true);
+    timer1_hw->alarm[0] = timer1_hw->timerawl + kSampleEveryUs;
+}
+
 static void core1Main() {
+    core1SamplerStart();
     bool radio = false;
 #if SHOW_OTA
     otaInit();
@@ -1018,6 +1065,11 @@ void TimeService::printHealth() {
            (unsigned long)untouched(core1Stack, core1Stack + count_of(core1Stack)),
            (unsigned)sizeof(core1Stack),
            (unsigned long)untouched(core0StackBottom, __StackTop));
+    printf("      core 1 sampled at pc 0x%08lx (lr 0x%08lx) %llu ms ago (%lu "
+           "samples)\n",
+           (unsigned long)sampledPc, (unsigned long)sampledLr,
+           (unsigned long long)((time_us_64() - sampledAtUs) / 1000),
+           (unsigned long)samples);
 }
 
 void TimeService::start() {
