@@ -26,6 +26,7 @@
 #include "lwip/apps/mdns.h"
 #include "lwip/netif.h"
 #include "ota.hpp"
+#include "hardware/structs/watchdog.h"
 #include "pico/flash.h"
 #endif
 
@@ -428,9 +429,15 @@ static int labelLen() { return (int)(strchr(kLabel, ';') - kLabel); }
 // A second of frames.
 static constexpr uint32_t kFramesBeforeCommit = 40;
 
+// Left in a watchdog scratch register (which survives a reboot) just before
+// rebooting into a pushed image, so the new image knows it came over WiFi.
+static constexpr uint32_t kPushedMagic = 0x07A9B0E5;
+
 static ota::BootState otaBoot;
 static ota::Server* otaServer = nullptr;
 static bool otaCommitted = false;
+// This trial came from a WiFi push (rather than a USB load).
+static bool otaPushed = false;
 // Core 0 has set itself up to be paused while core 1 writes the flash.
 static volatile bool core0Lockable = false;
 
@@ -442,6 +449,8 @@ static void otaProgress(uint32_t done, uint32_t total) {
 static void otaInit() {
     otaBoot = ota::bootState();
     otaCommitted = !otaBoot.trial;
+    otaPushed = otaBoot.trial && watchdog_hw->scratch[0] == kPushedMagic;
+    watchdog_hw->scratch[0] = 0;
     update([&](TimeStatus& s) {
         s.ota = true;
         s.otaSlot = (int8_t)otaBoot.partition;
@@ -449,9 +458,41 @@ static void otaInit() {
     });
     printf("OTA: %.*s, running from slot %s%s\n", labelLen(), kLabel,
            ota::slotName(otaBoot.partition),
-           otaBoot.trial ? " as a TRIAL: commits once WiFi, the update server "
-                           "and the lights are all going"
-                         : "");
+           !otaBoot.trial ? ""
+           : otaPushed    ? " as a TRIAL: commits once WiFi, the update server "
+                            "and the lights are all going"
+                          : " as a TRIAL from USB: commits once the lights are "
+                            "going");
+}
+
+static void otaCommit() {
+    if (ota::commit()) {
+        otaCommitted = true;
+        update([&](TimeStatus& s) { s.otaTrial = false; });
+        printf(">>> OTA: COMMITTED %.*s in slot %s: it's the one that "
+               "boots now\n",
+               labelLen(), kLabel, ota::slotName(otaBoot.partition));
+    } else {
+        printf(">>> OTA: commit FAILED: the bootrom will roll back to the "
+               "old image\n");
+    }
+}
+
+/// @brief A trial that came over USB (the first install, or a reload), or a
+/// board with no partition table, has no WiFi-pushed image to protect: there
+/// may be nothing older to go back to, and then a failed WiFi join would
+/// leave the board in BOOTSEL. So it commits as soon as core 0 is drawing,
+/// before the WiFi join (which can take 20 s). Waits up to 5 s for that.
+static void otaCommitLocalTrial() {
+    if (otaCommitted || otaPushed) {
+        return;
+    }
+    uint64_t deadline = time_us_64() + 5000000;
+    while (!(core0Lockable && framesDrawn >= kFramesBeforeCommit) &&
+           time_us_64() < deadline) {
+        sleep_ms(10);
+    }
+    otaCommit();
 }
 
 /// @brief Runs in core 1's loop, in the lwIP context.
@@ -484,16 +525,7 @@ static void otaPoll(bool wifiIsUp) {
     }
     bool drawing = core0Lockable && framesDrawn >= kFramesBeforeCommit;
     if (!otaCommitted && drawing) {
-        if (ota::commit()) {
-            otaCommitted = true;
-            update([&](TimeStatus& s) { s.otaTrial = false; });
-            printf(">>> OTA: COMMITTED %.*s in slot %s: it's the one that "
-                   "boots now\n",
-                   labelLen(), kLabel, ota::slotName(otaBoot.partition));
-        } else {
-            printf(">>> OTA: commit FAILED: the bootrom will roll back to the "
-                   "old image\n");
-        }
+        otaCommit();
     }
     //
     // No pushes on top of a trial (it has to decide first), nor before core 0
@@ -508,6 +540,7 @@ static void otaPoll(bool wifiIsUp) {
         printf(">>> OTA: new image written and checked, rebooting into it\n");
         sleep_ms(100);  // Let the USB serial drain.
         cyw43_arch_deinit();
+        watchdog_hw->scratch[0] = kPushedMagic;
         otaServer->rebootIntoUpdate();
     }
 }
@@ -548,6 +581,9 @@ static void core1Main() {
                d, h, mi, s);
     }
 
+#if SHOW_OTA
+    otaCommitLocalTrial();
+#endif
     uint64_t nextRtc = time_us_64() + kRtcReadEveryUs;
 #if SHOW_WIFI
     uint64_t nextNtp = 0;
