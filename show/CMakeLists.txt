@@ -28,7 +28,7 @@ add_library(ShowSchedule src/ShowSchedule.cpp)
 target_include_directories(ShowSchedule PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
 
 # Time keeping and the director.
-add_library(Show src/ShowTime.cpp src/ShowDirector.cpp)
+add_library(Show src/ShowTime.cpp src/ShowDirector.cpp src/ShowLog.cpp)
 target_compile_options(Show PRIVATE -Wall -Wextra)
 if(NOT SHOW_RTC)
     target_compile_definitions(Show PRIVATE SHOW_NO_RTC=1)
@@ -40,6 +40,7 @@ target_link_libraries(Show PUBLIC
     hardware_i2c
     pico_multicore
     pico_stdlib
+    pico_stdio_usb
 )
 if(SHOW_WIFI_SSID STREQUAL "")
     message(STATUS "Show: no SHOW_WIFI_SSID, so no NTP; the props go by their DS3231s")

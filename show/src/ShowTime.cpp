@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ShowLog.h"
 #include "ShowSchedule.h"
 #include "ds3231.hpp"
 #include "hardware/gpio.h"
@@ -11,7 +12,6 @@
 #include "hardware/watchdog.h"
 #include "pico/critical_section.h"
 #include "pico/multicore.h"
-#include "pico/util/queue.h"
 #include "pico/stdlib.h"
 
 #if SHOW_WIFI
@@ -92,47 +92,11 @@ static inline void at(const char* where) {
 }
 
 //
-// Core 1 never prints itself. During an update it pauses core 0 for every
-// flash write, and if core 0 is paused while it holds the USB serial lock
-// (or is part way through a USB transfer), core 1's next print can wedge it
-// for good. So core 1's lines go into a queue, and core 0 prints them
-// between frames (noteFrame) and while it waits for core 1 at start. Lines
-// that don't fit are counted and dropped, never waited for.
-struct LogLine {
-    char text[124];
-};
-static queue_t logQueue;
-static volatile uint32_t logDropped = 0;
-
-static void tlog(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
-static void tlog(const char* fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    if (get_core_num() == 0) {
-        vprintf(fmt, ap);
-    } else {
-        LogLine line;
-        vsnprintf(line.text, sizeof(line.text), fmt, ap);
-        if (!queue_try_add(&logQueue, &line)) {
-            logDropped = logDropped + 1;
-        }
-    }
-    va_end(ap);
-}
-
-/// @brief Core 0: prints up to `most` of core 1's queued lines.
-static void logDrain(int most) {
-    LogLine line;
-    while (most-- > 0 && queue_try_remove(&logQueue, &line)) {
-        fputs(line.text, stdout);
-    }
-    static uint32_t reported = 0;
-    uint32_t dropped = logDropped;
-    if (dropped != reported) {
-        printf("(core 1 dropped %lu log lines)\n", (unsigned long)(dropped - reported));
-        reported = dropped;
-    }
-}
+// Core 1 never prints itself: during an update it pauses core 0 for every
+// flash write, and a print from core 1 while core 0 holds the USB serial
+// lock could wedge it. Everything core 1 says goes through the show log
+// (ShowLog.h), which core 0 prints between frames.
+#define tlog showLog
 
 //
 // Core 0 watches core 1's heartbeat. If core 1 stops for this long, it's
@@ -168,23 +132,23 @@ static void watchCore1() {
     static bool gaveUp = false;
     if (stuckReboots >= kMaxStuckReboots) {
         if (!gaveUp) {
-            printf("Show: core 1 is stuck again (%s), after %lu reboots in a "
-                   "row; leaving it, the lights go on\n",
+            showLog("Show: core 1 is stuck again (%s), after %lu reboots in a "
+                   "row; leaving it, the lights go on",
                    core1Where, (unsigned long)stuckReboots);
             gaveUp = true;
         }
         return;
     }
-    printf("Show: core 1 has been stuck for %llu s (%s); rebooting\n",
+    showLog("Show: core 1 has been stuck for %llu s (%s); rebooting",
            (unsigned long long)((now - beat) / 1000000), core1Where);
     watchdog_hw->scratch[1] = kStuckMagic | (stuckReboots + 1);
-    sleep_ms(50);  // Let the USB serial drain.
+    ShowLog::drain(16);  // If anyone's listening; the log keeps it anyway.
     watchdog_reboot(0, 0, 0);
 }
 
 void TimeService::noteFrame() {
     framesDrawn = framesDrawn + 1;
-    logDrain(4);
+    ShowLog::drain(4);
     watchCore1();
 }
 
@@ -1058,11 +1022,11 @@ void TimeService::printHealth() {
 
 void TimeService::start() {
     critical_section_init(&lock);
-    queue_init(&logQueue, sizeof(LogLine), 48);
+    ShowLog::init();
     uint32_t stuck = watchdog_hw->scratch[1];
     if ((stuck & 0xffff0000u) == kStuckMagic) {
         stuckReboots = stuck & 0xffu;
-        printf("Show: rebooted because core 1 was stuck (%lu in a row)\n",
+        showLog("Show: rebooted because core 1 was stuck (%lu in a row)",
                (unsigned long)stuckReboots);
     }
     for (auto& w : core1Stack) {
@@ -1091,10 +1055,10 @@ void TimeService::start() {
     uint32_t got = 0;
     while (got != kReady) {
         if (!multicore_fifo_pop_timeout_us(10000, &got)) {
-            logDrain(8);
+            ShowLog::drain(8);
         }
     }
-    logDrain(64);
+    ShowLog::drain(64);
 #if SHOW_OTA
     //
     // Core 1 writes the flash during an update, and core 0 runs from it, so
