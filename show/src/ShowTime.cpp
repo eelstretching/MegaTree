@@ -536,24 +536,45 @@ static constexpr uint64_t kJoinGiveUpUs = 3ull * 60 * 1000000;
 
 static bool radioStart() {
     //
-    // The RM2 sometimes needs a second go (see the processor board's
-    // bring-up notes).
-    for (int i = 0; i < 3; i++) {
-        if (cyw43_arch_init() == 0) {
-            cyw43_arch_enable_sta_mode();
-#if SHOW_OTA
-            //
-            // The name goes out with DHCP too, so the router's client list
-            // shows which prop is which.
-            netif_set_hostname(&cyw43_state.netif[CYW43_ITF_STA], kOtaName);
-#endif
-            return true;
+    // cyw43_arch_init() doesn't power the RM2 up: that happens on the first
+    // call that talks to it, and the errors from enable_sta_mode() are thrown
+    // away. After a warm reboot (picotool, a pushed update) the bring-up can
+    // fail, and the joins that follow then sit at "joining" for ever. So
+    // bring it up here, check, and try again from scratch if it failed, the
+    // way the processor board's uber_test and bringup do.
+    if (cyw43_arch_init() != 0) {
+        printf("Time: no radio, so no NTP; going by the RTC alone\n");
+        return false;
+    }
+    int err = 0;
+    for (int tries = 1; tries <= 5; tries++) {
+        err = cyw43_gpio_set(&cyw43_state, CYW43_WL_GPIO_LED_PIN, false);
+        if (err == 0) {
+            if (tries > 1) {
+                printf("Time: the radio came up on try %d\n", tries);
+            }
+            break;
         }
-        printf("Time: the radio didn't start, trying again\n");
+        printf("Time: the radio didn't come up (%d), trying again\n", err);
+        //
+        // A failed bring-up leaves the gSPI PIO claimed; let it go first.
+        cyw43_thread_enter();
+        cyw43_ll_deinit(&cyw43_state.cyw43_ll);
+        cyw43_thread_exit();
         sleep_ms(500);
     }
-    printf("Time: no radio, so no NTP; going by the RTC alone\n");
-    return false;
+    if (err != 0) {
+        printf("Time: no radio, so no NTP; going by the RTC alone\n");
+        return false;
+    }
+    cyw43_arch_enable_sta_mode();
+#if SHOW_OTA
+    //
+    // The name goes out with DHCP too, so the router's client list shows
+    // which prop is which.
+    netif_set_hostname(&cyw43_state.netif[CYW43_ITF_STA], kOtaName);
+#endif
+    return true;
 }
 
 #endif  // SHOW_WIFI
