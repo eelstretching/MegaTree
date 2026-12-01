@@ -829,6 +829,13 @@ static void otaCommit() {
 /// reboot: the committed image then comes up from cold, with nothing
 /// half-done in the driver.
 static void otaCommitPushed() {
+    //
+    // The trial has proved itself (WiFi, the update server and the lights
+    // are all going), so give the bootrom's try-before-you-buy watchdog a
+    // fresh 16.7 s for the radio shutdown and the commit. A trial whose
+    // WiFi join needed retries could otherwise get here at 16.5 s and be
+    // rolled back halfway through (seen on the mini tree).
+    watchdog_hw->load = 0xffffff;
     tlog("OTA: WiFi and update server are up on the trial; shutting the "
          "radio down to commit\n");
     at("OTA: shutting the radio down to commit");
