@@ -11,6 +11,7 @@
 #include "hardware/i2c.h"
 #include "hardware/irq.h"
 #include "hardware/timer.h"
+#include "hardware/structs/scb.h"
 #include "hardware/watchdog.h"
 #include "pico/critical_section.h"
 #include "pico/multicore.h"
@@ -744,13 +745,17 @@ static void otaInit() {
                             "going");
 }
 
+static void core1CheckIrqs();
+
 static void otaCommit() {
     tlog("OTA: committing (core 0 %s, %lu frames drawn)\n",
            core0Lockable ? "ready to pause" : "NOT set up to pause",
            (unsigned long)framesDrawn);
     stdio_flush();
     sleep_ms(50);  // Let it reach the laptop, in case the commit hangs.
-    if (ota::commit()) {
+    bool bought = ota::commit();
+    core1CheckIrqs();
+    if (bought) {
         otaCommitted = true;
         update([&](TimeStatus& s) { s.otaTrial = false; });
         tlog(">>> OTA: COMMITTED %.*s in slot %s: it's the one that "
@@ -900,6 +905,43 @@ static void core1SamplerStart() {
     timer1_hw->alarm[0] = timer1_hw->timerawl + kSampleEveryUs;
 }
 
+//
+// The sampler showed core 1's interrupts dying at the OTA commit (a
+// flash_safe_execute around rom_explicit_buy), after which core 1 hung in its
+// next wait. Each pass of core 1's loop checks that its interrupts are still
+// on (PRIMASK, BASEPRI, the sampler's NVIC enable, SCR.SLEEPDEEP) and that
+// the sampler is still ticking; if not, it logs what it found, once per
+// kind, and puts it right.
+static void core1CheckIrqs() {
+    uint32_t primask, basepri;
+    __asm volatile("mrs %0, primask" : "=r"(primask));
+    __asm volatile("mrs %0, basepri" : "=r"(basepri));
+    bool nvic = irq_is_enabled(TIMER1_IRQ_0);
+    bool deep = scb_hw->scr & M33_SCR_SLEEPDEEP_BITS;
+    bool armed = timer1_hw->armed & 1u;
+    bool stale = sampledAtUs != 0 && time_us_64() - sampledAtUs > 3 * kSampleEveryUs;
+    if (!primask && !basepri && nvic && !deep && !stale) {
+        return;
+    }
+    static uint32_t reported = 0;
+    if (reported < 8) {
+        reported++;
+        tlog("Time: core 1 interrupts look wrong (%s): primask %lu basepri %lu "
+             "nvic %d sleepdeep %d alarm armed %d, last sample %llu ms ago; "
+             "fixing\n",
+             core1Where, (unsigned long)primask, (unsigned long)basepri, nvic,
+             deep, armed,
+             (unsigned long long)((time_us_64() - sampledAtUs) / 1000));
+    }
+    hw_clear_bits(&scb_hw->scr, M33_SCR_SLEEPDEEP_BITS);
+    __asm volatile("msr basepri, %0" ::"r"(0) : "memory");
+    irq_set_enabled(TIMER1_IRQ_0, true);
+    if (!armed) {
+        timer1_hw->alarm[0] = timer1_hw->timerawl + kSampleEveryUs;
+    }
+    __asm volatile("cpsie i" ::: "memory");
+}
+
 static void core1Main() {
     core1SamplerStart();
     bool radio = false;
@@ -946,6 +988,7 @@ static void core1Main() {
         uint64_t now = time_us_64();
         core1Beats = core1Beats + 1;
         at("loop");
+        core1CheckIrqs();
 #if SHOW_WIFI
         if (radio) {
             at("cyw43 poll (WiFi, update server)");
