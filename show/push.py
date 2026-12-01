@@ -86,7 +86,7 @@ def status(props, args):
 def push_one(prop, args):
     fw, _ = PROPS[prop]
     host = host_for(prop, args)
-    path = os.path.join(args.build, f"{fw}_ota.uf2")
+    path = os.path.join(args.build, f"{fw}.uf2" if args.plain else f"{fw}_ota.uf2")
     print(f"=== {prop}: {path} -> {host}")
     if not os.path.exists(path):
         print(f"  no {path}; build it first (ninja -C build-pb {fw}_ota)")
@@ -149,6 +149,9 @@ def main():
     ap.add_argument("--stress", type=int, metavar="N", help="push N times (one prop only)")
     ap.add_argument("--gap", type=int, default=0, metavar="S",
                     help="with --stress, wait S seconds after each push before the next")
+    ap.add_argument("--plain", action="store_true",
+                    help="push the plain image (no try-before-you-buy, so no rollback if "
+                    "it's broken); for testing")
     ap.add_argument("--force", action="store_true",
                     help="push even if the prop says it runs different firmware")
     args = ap.parse_args()
