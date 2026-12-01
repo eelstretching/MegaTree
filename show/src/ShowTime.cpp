@@ -725,9 +725,19 @@ static void core1Main() {
     }
 }
 
+//
+// Core 1's stack. By default the SDK gives core 1 2 KB at the bottom of
+// SCRATCH_X, right under core 0's stack, which grows down from the top of
+// SCRATCH_Y. The tree's main() alone keeps 3.7 KB of animations on core 0's
+// stack, so a deep call on core 0 ran down into core 1's stack and wrecked
+// it: core 1 hung (no time, no WiFi, no OTA commit) while the lights went on.
+// Core 1 gets its own 8 KB here instead, which also leaves core 0 all 8 KB of
+// SCRATCH_X and SCRATCH_Y, and gives the WiFi stack on core 1 room to work.
+static uint32_t core1Stack[8 * 1024 / sizeof(uint32_t)];
+
 void TimeService::start() {
     critical_section_init(&lock);
-    multicore_launch_core1(core1Main);
+    multicore_launch_core1_with_stack(core1Main, core1Stack, sizeof(core1Stack));
     while (multicore_fifo_pop_blocking() != kReady) {
     }
 #if SHOW_OTA
