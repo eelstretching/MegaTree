@@ -140,7 +140,8 @@ static Ds3231* rtc = nullptr;
 /// clocks that never come, and it then ignores us until it loses power. Up
 /// to nine clocks on SCL let it finish the byte, and a stop condition ends
 /// the transfer.
-static void rtcBusRecover() {
+/// @return false if the bus is still stuck (SDA or SCL held low)
+static bool rtcBusRecover() {
     gpio_init(SHOW_RTC_SDA_PIN);
     gpio_init(SHOW_RTC_SCL_PIN);
     gpio_pull_up(SHOW_RTC_SDA_PIN);
@@ -152,8 +153,16 @@ static void rtcBusRecover() {
     gpio_set_dir(SHOW_RTC_SDA_PIN, GPIO_IN);
     gpio_set_dir(SHOW_RTC_SCL_PIN, GPIO_IN);
     sleep_us(10);
+    if (!gpio_get(SHOW_RTC_SCL_PIN)) {
+        //
+        // Nothing we can clock our way out of: something is holding SCL low.
+        printf("Time: the DS3231's I2C clock line (GPIO%d) is stuck low; "
+               "going without the RTC\n",
+               SHOW_RTC_SCL_PIN);
+        return false;
+    }
     if (gpio_get(SHOW_RTC_SDA_PIN)) {
-        return;  // The bus is free.
+        return true;  // The bus is free.
     }
     int clocks = 0;
     while (!gpio_get(SHOW_RTC_SDA_PIN) && clocks < 9) {
@@ -170,17 +179,36 @@ static void rtcBusRecover() {
     sleep_us(5);
     gpio_set_dir(SHOW_RTC_SDA_PIN, GPIO_IN);
     sleep_us(5);
+    bool freed = gpio_get(SHOW_RTC_SDA_PIN) && gpio_get(SHOW_RTC_SCL_PIN);
     printf("Time: the DS3231 was holding the I2C bus; %d clocks %s it\n",
-           clocks, gpio_get(SHOW_RTC_SDA_PIN) ? "freed" : "did NOT free");
+           clocks, freed ? "freed" : "did NOT free");
+    return freed;
 }
 
 static bool rtcStart() {
-    rtcBusRecover();
+    printf("Time: looking for the DS3231 on I2C%d (GPIO%d/%d)\n", SHOW_RTC_I2C,
+           SHOW_RTC_SDA_PIN, SHOW_RTC_SCL_PIN);
+    if (!rtcBusRecover()) {
+        return false;
+    }
     i2c_init(I2C_INSTANCE(SHOW_RTC_I2C), 100 * 1000);
     gpio_set_function(SHOW_RTC_SDA_PIN, GPIO_FUNC_I2C);
     gpio_set_function(SHOW_RTC_SCL_PIN, GPIO_FUNC_I2C);
     gpio_pull_up(SHOW_RTC_SDA_PIN);
     gpio_pull_up(SHOW_RTC_SCL_PIN);
+    //
+    // The driver's reads and writes wait for as long as the bus takes, so
+    // first ask for one byte with a timeout: a DS3231 that won't answer
+    // properly must not hang this core, which also runs the WiFi and NTP.
+    uint8_t reg = 0, sec = 0;
+    if (i2c_write_timeout_us(I2C_INSTANCE(SHOW_RTC_I2C), 0x68, &reg, 1, true,
+                             20000) != 1 ||
+        i2c_read_timeout_us(I2C_INSTANCE(SHOW_RTC_I2C), 0x68, &sec, 1, false,
+                            20000) != 1) {
+        printf("Time: no answer from a DS3231 on I2C%d (GPIO%d/%d)\n",
+               SHOW_RTC_I2C, SHOW_RTC_SDA_PIN, SHOW_RTC_SCL_PIN);
+        return false;
+    }
     static Ds3231 chip(I2C_INSTANCE(SHOW_RTC_I2C));
     if (!chip.init()) {
         printf("Time: no DS3231 on I2C%d (GPIO%d/%d)\n", SHOW_RTC_I2C,
