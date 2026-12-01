@@ -24,6 +24,8 @@
 ///   M [n] (Props with a menorah: the MegaTree.) Show the menorah now, with
 ///         n candles (1-8), or tonight's if it's Hanukkah, or all 8 if not.
 ///         Until N, every Hanukkah scene lights n candles.
+///   F     (Props with Santa: the MegaTree.) Santa and his reindeer fly
+///         across now, in Santa's scene (out of step until N).
 namespace show {
 
 class ShowDirector {
@@ -39,6 +41,13 @@ class ShowDirector {
 
     bool hasMenorah = false;
     int nightOverride = 0;
+
+    bool hasSanta = false;
+    SceneId santaScene = HEARTH;
+    int64_t santaFirstUs = -1;
+    int64_t santaEveryUs = 0;
+    int64_t santaFlightUs = 0;
+    bool santaAsked = false;
 
     char line[32];
     int lineLen = 0;
@@ -84,6 +93,26 @@ class ShowDirector {
 
     /// @brief Says this prop has a menorah, which turns on the M command.
     void enableMenorah() { hasMenorah = true; }
+
+    /// @brief Says this prop has Santa flying over a scene, which turns on
+    /// the F command. The times are for the help: when the first flight
+    /// starts into the scene (or -1 for only on F), how often after that (0
+    /// for once), and how long one takes.
+    void enableSanta(SceneId scene, int64_t firstUs, int64_t everyUs,
+                     int64_t flightUs) {
+        hasSanta = true;
+        santaScene = scene;
+        santaFirstUs = firstUs;
+        santaEveryUs = everyUs;
+        santaFlightUs = flightUs;
+    }
+
+    /// @brief Whether F asked for a flight since the last call.
+    bool takeSantaRequest() {
+        bool asked = santaAsked;
+        santaAsked = false;
+        return asked;
+    }
 
     /// @brief Which night of Hanukkah it is (the number of candles to light),
     /// or 0 if it isn't Hanukkah. M n overrides it, for testing.

@@ -76,6 +76,9 @@ bool ShowTreeAnimator::step() {
             topper->start(pos.scene);
         }
     }
+    if (santa != nullptr && director.takeSantaRequest()) {
+        santa->flyNow();
+    }
     if (!director.on()) {
         if (current != nullptr) {
             current->finish();

@@ -115,6 +115,7 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `T` | Ask for NTP now |
 | `M` | MegaTree only: show the menorah now, with tonight's candles (all 8 if it isn't Hanukkah). Out of step until `N`. |
 | `M n` | The same with n candles (1-8). Until `N`, every Hanukkah scene lights n, so `A` then `M 3` shows night 3 each time round. |
+| `F` | MegaTree only: Santa's sleigh and reindeer fly across the tree now, over Hearth. Out of step until `N`. In the show they fly over Hearth at 1:00, 3:00 and 5:00 (`SANTA_FIRST_S`, `SANTA_EVERY_S` in ShowTree.cpp). |
 
 Each prop also prints a status line at every scene change and once a minute.
 The "NTP moved the clock" figure is roughly how far the DS3231 drifted since
@@ -136,4 +137,12 @@ sees them):
 ```sh
 c++ -std=c++17 -Wall -Wextra -Ishow/include -I../PicoLEDs/include show/test/test_tree_text.cpp -o /tmp/test_tree_text
 /tmp/test_tree_text
+```
+
+Santa's flight draws on a computer too, as text or as raw frames for a
+preview:
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Ishow/include show/test/preview_santa.cpp -o /tmp/preview_santa
+/tmp/preview_santa ascii 12000000   # 12 s into a flight, as the street sees it
 ```
