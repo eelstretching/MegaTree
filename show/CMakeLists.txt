@@ -19,6 +19,10 @@ endif()
 set(SHOW_WIFI_SSID "${SHOW_WIFI_SSID}" CACHE STRING "WiFi SSID the show props use for NTP")
 set(SHOW_WIFI_PASSWORD "${SHOW_WIFI_PASSWORD}" CACHE STRING "WiFi password for SHOW_WIFI_SSID")
 
+# -DSHOW_RTC=OFF leaves the DS3231 alone entirely (the time comes from NTP
+# alone), for a prop whose RTC is misbehaving.
+option(SHOW_RTC "Show props read their DS3231" ON)
+
 # The schedule itself: plain C++, also built on a computer by show/test.
 add_library(ShowSchedule src/ShowSchedule.cpp)
 target_include_directories(ShowSchedule PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
@@ -26,6 +30,9 @@ target_include_directories(ShowSchedule PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include
 # Time keeping and the director.
 add_library(Show src/ShowTime.cpp src/ShowDirector.cpp)
 target_compile_options(Show PRIVATE -Wall -Wextra)
+if(NOT SHOW_RTC)
+    target_compile_definitions(Show PRIVATE SHOW_NO_RTC=1)
+endif()
 target_include_directories(Show PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
 target_link_libraries(Show PUBLIC
     ShowSchedule
