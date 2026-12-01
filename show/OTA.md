@@ -4,7 +4,7 @@ The processor boards on the lawn (the tree, both arch controllers and the mini t
 firmware over WiFi, so the laptop can stay inside:
 
 ```sh
-ninja -C build-pb ShowTree        # build as usual
+ninja -C build-pb ShowTree_ota    # the over-the-air image (plain `ninja -C build-pb` builds it too)
 show/push.py tree                 # push it to showtree.local
 ```
 
@@ -31,12 +31,17 @@ the Pico 2 W builds don't.
 
 ## The props
 
-| `show/push.py` name | Firmware | Network name |
-| --- | --- | --- |
-| `tree` | `ShowTree.uf2` (tree and topper) | `showtree.local` |
-| `arches1` | `ShowArches1.uf2` | `arches1.local` |
-| `arches2` | `ShowArches2.uf2` | `arches2.local` |
-| `mini` | `ShowMiniTree.uf2` | `minitree.local` |
+| `show/push.py` name | Over USB | Over WiFi | Network name |
+| --- | --- | --- | --- |
+| `tree` | `ShowTree.uf2` (tree and topper) | `ShowTree_ota.uf2` | `showtree.local` |
+| `arches1` | `ShowArches1.uf2` | `ShowArches1_ota.uf2` | `arches1.local` |
+| `arches2` | `ShowArches2.uf2` | `ShowArches2_ota.uf2` | `arches2.local` |
+| `mini` | `ShowMiniTree.uf2` | `ShowMiniTree_ota.uf2` | `minitree.local` |
+
+Each firmware comes in two images. The plain one (`ShowTree.uf2`) is for USB and runs straight
+away. The `_ota` one is the same firmware built "try before you buy", and it's what `push.py`
+sends. A trial loaded over USB has to commit before it has joined WiFi. On the bench board, that
+early commit left the WiFi join stuck (0 joins out of 7), while the plain image joined every time.
 
 The names also go to the router with DHCP, so its client list shows which IP is which prop.
 
@@ -61,12 +66,11 @@ picotool load ota_partitions.uf2          # the partition table
 picotool reboot -u                        # reboot so the bootrom reads it, back to BOOTSEL
 picotool partition info                   # should list Firmware A/B, WiFi firmware A/B, Settings, Show data
 picotool load -x build-pb/ShowTree.uf2    # or ShowArches1/2, ShowMiniTree for that board
-tio /dev/cu.usbmodem*                     # watch for ">>> OTA: COMMITTED"
+tio /dev/cu.usbmodem*                     # watch for "Time: on WiFi"
 ```
 
-A USB load commits as soon as the lights are going (about a second), without waiting for WiFi,
-because there may be nothing older to fall back to. Only images pushed over WiFi have to reach
-WiFi to stick. (A WiFi build loaded with no partition table runs too, but can't take pushes.)
+The plain image needs no commit: there's no trial over USB. Only images pushed over WiFi have to
+reach WiFi to stick. (A WiFi build loaded with no partition table runs too, but can't take pushes.)
 
 `S` over USB serial now has an `OTA:` line: the network name, the slot, committed or trial, and
 how many pushes failed.
@@ -75,7 +79,7 @@ how many pushes failed.
 
 ```sh
 show/push.py status            # every prop: firmware, slot, committed, taking updates
-show/push.py tree              # push build-pb/ShowTree.uf2 to the tree
+show/push.py tree              # push build-pb/ShowTree_ota.uf2 to the tree
 show/push.py arches1 arches2   # one after the other
 show/push.py all
 ```

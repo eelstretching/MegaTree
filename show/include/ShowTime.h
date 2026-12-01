@@ -93,6 +93,12 @@ class TimeService {
     /// @brief The name the prop answers to on the network (name.local), or
     /// "" in builds without OTA.
     static const char* hostName();
+
+    /// @brief Prints one line on core 1's health: what it was last doing,
+    /// how long since its loop last went round, and how much of each core's
+    /// stack has never been touched. A hung core 1 leaves the rest of the
+    /// status frozen at its last word, so this is how to tell.
+    static void printHealth();
 };
 
 /// @brief Core 0's view of the show time, in microseconds since 1970 (UTC).

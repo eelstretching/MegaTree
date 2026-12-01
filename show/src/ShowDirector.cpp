@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "pico/stdlib.h"
+#include "ShowLog.h"
 
 namespace show {
 
@@ -105,6 +106,7 @@ void ShowDirector::printStatus() {
             printf("\n");
         }
     }
+    TimeService::printHealth();
 }
 
 void ShowDirector::printHelp() {
@@ -117,6 +119,8 @@ void ShowDirector::printHelp() {
     printf("  N    back to normal: the schedule, in step with the other "
            "props\n");
     printf("  T    sync the clock with NTP now (WiFi builds)\n");
+    printf("  L    print the log (it survives a reboot, so after one the\n"
+           "       lines before it are there too)\n");
     if (hasMenorah) {
         printf("  M    show the menorah now (out of step until N), with\n"
                "       tonight's candles, or all 8 if it isn't Hanukkah\n");
@@ -189,6 +193,10 @@ void ShowDirector::command(const char* cmd) {
         case 'S':
         case 's':
             printStatus();
+            break;
+        case 'L':
+        case 'l':
+            ShowLog::dump();
             break;
         case 'A':
         case 'a':
