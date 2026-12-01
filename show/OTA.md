@@ -64,9 +64,9 @@ picotool load -x build-pb/ShowTree.uf2    # or ShowArches1/2, ShowMiniTree for t
 tio /dev/cu.usbmodem*                     # watch for ">>> OTA: COMMITTED"
 ```
 
-The first load is a trial too, so it has to reach WiFi to stick. If it never prints `COMMITTED`
-(router off, wrong password) there's no older image to go back to and the board comes up in
-BOOTSEL. Fix the WiFi and load it again.
+A USB load commits as soon as the lights are going (about a second), without waiting for WiFi,
+because there may be nothing older to fall back to. Only images pushed over WiFi have to reach
+WiFi to stick. (A WiFi build loaded with no partition table runs too, but can't take pushes.)
 
 `S` over USB serial now has an `OTA:` line: the network name, the slot, committed or trial, and
 how many pushes failed.
