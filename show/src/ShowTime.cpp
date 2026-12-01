@@ -1,5 +1,6 @@
 #include "ShowTime.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -9,6 +10,7 @@
 #include "hardware/i2c.h"
 #include "pico/critical_section.h"
 #include "pico/multicore.h"
+#include "pico/util/queue.h"
 #include "pico/stdlib.h"
 
 #if SHOW_WIFI
@@ -76,7 +78,53 @@ static volatile bool ntpWanted = false;
 // Frames core 0 has drawn (ShowDirector::update calls noteFrame()).
 static volatile uint32_t framesDrawn = 0;
 
-void TimeService::noteFrame() { framesDrawn = framesDrawn + 1; }
+//
+// Core 1 never prints itself. During an update it pauses core 0 for every
+// flash write, and if core 0 is paused while it holds the USB serial lock
+// (or is part way through a USB transfer), core 1's next print can wedge it
+// for good. So core 1's lines go into a queue, and core 0 prints them
+// between frames (noteFrame) and while it waits for core 1 at start. Lines
+// that don't fit are counted and dropped, never waited for.
+struct LogLine {
+    char text[124];
+};
+static queue_t logQueue;
+static volatile uint32_t logDropped = 0;
+
+static void tlog(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+static void tlog(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    if (get_core_num() == 0) {
+        vprintf(fmt, ap);
+    } else {
+        LogLine line;
+        vsnprintf(line.text, sizeof(line.text), fmt, ap);
+        if (!queue_try_add(&logQueue, &line)) {
+            logDropped = logDropped + 1;
+        }
+    }
+    va_end(ap);
+}
+
+/// @brief Core 0: prints up to `most` of core 1's queued lines.
+static void logDrain(int most) {
+    LogLine line;
+    while (most-- > 0 && queue_try_remove(&logQueue, &line)) {
+        fputs(line.text, stdout);
+    }
+    static uint32_t reported = 0;
+    uint32_t dropped = logDropped;
+    if (dropped != reported) {
+        printf("(core 1 dropped %lu log lines)\n", (unsigned long)(dropped - reported));
+        reported = dropped;
+    }
+}
+
+void TimeService::noteFrame() {
+    framesDrawn = framesDrawn + 1;
+    logDrain(4);
+}
 
 #if SHOW_OTA
 // Each show firmware gets its own name and label, from show_ota() in
@@ -168,7 +216,7 @@ static bool rtcBusRecover() {
     if (!gpio_get(SHOW_RTC_SCL_PIN)) {
         //
         // Nothing we can clock our way out of: something is holding SCL low.
-        printf("Time: the DS3231's I2C clock line (GPIO%d) is stuck low; "
+        tlog("Time: the DS3231's I2C clock line (GPIO%d) is stuck low; "
                "going without the RTC\n",
                SHOW_RTC_SCL_PIN);
         return false;
@@ -192,18 +240,18 @@ static bool rtcBusRecover() {
     gpio_set_dir(SHOW_RTC_SDA_PIN, GPIO_IN);
     sleep_us(5);
     bool freed = gpio_get(SHOW_RTC_SDA_PIN) && gpio_get(SHOW_RTC_SCL_PIN);
-    printf("Time: the DS3231 was holding the I2C bus; %d clocks %s it\n",
+    tlog("Time: the DS3231 was holding the I2C bus; %d clocks %s it\n",
            clocks, freed ? "freed" : "did NOT free");
     return freed;
 }
 
 static bool rtcStart() {
 #if SHOW_NO_RTC
-    printf("Time: built with SHOW_RTC=OFF, so no DS3231; the time comes from "
+    tlog("Time: built with SHOW_RTC=OFF, so no DS3231; the time comes from "
            "NTP\n");
     return false;
 #endif
-    printf("Time: looking for the DS3231 on I2C%d (GPIO%d/%d)\n", SHOW_RTC_I2C,
+    tlog("Time: looking for the DS3231 on I2C%d (GPIO%d/%d)\n", SHOW_RTC_I2C,
            SHOW_RTC_SDA_PIN, SHOW_RTC_SCL_PIN);
     if (!rtcBusRecover()) {
         return false;
@@ -222,19 +270,19 @@ static bool rtcStart() {
                              20000) != 1 ||
         i2c_read_timeout_us(I2C_INSTANCE(SHOW_RTC_I2C), 0x68, &sec, 1, false,
                             20000) != 1) {
-        printf("Time: no answer from a DS3231 on I2C%d (GPIO%d/%d)\n",
+        tlog("Time: no answer from a DS3231 on I2C%d (GPIO%d/%d)\n",
                SHOW_RTC_I2C, SHOW_RTC_SDA_PIN, SHOW_RTC_SCL_PIN);
         return false;
     }
     static Ds3231 chip(I2C_INSTANCE(SHOW_RTC_I2C));
     if (!chip.init()) {
-        printf("Time: no DS3231 on I2C%d (GPIO%d/%d)\n", SHOW_RTC_I2C,
+        tlog("Time: no DS3231 on I2C%d (GPIO%d/%d)\n", SHOW_RTC_I2C,
                SHOW_RTC_SDA_PIN, SHOW_RTC_SCL_PIN);
         return false;
     }
     rtc = &chip;
     if (rtc->lostPower()) {
-        printf("Time: the DS3231 lost power, so its time can't be trusted "
+        tlog("Time: the DS3231 lost power, so its time can't be trusted "
                "until NTP sets it\n");
         return false;
     }
@@ -276,7 +324,7 @@ static bool rtcRead(int64_t& offsetUs) {
         }
         prevStart = start;
     }
-    printf("Time: the DS3231's seconds aren't ticking\n");
+    tlog("Time: the DS3231's seconds aren't ticking\n");
     return false;
 }
 #if SHOW_WIFI
@@ -381,7 +429,7 @@ static bool ntpSync(int64_t& offsetUs, int64_t& rttUs) {
         dns.ok = dns.done = true;
     } else if (err != ERR_INPROGRESS || !pollUntil(dns.done, 5000000) ||
                !dns.ok) {
-        printf("Time: couldn't look up %s\n", kNtpServer);
+        tlog("Time: couldn't look up %s\n", kNtpServer);
         return false;
     }
 
@@ -431,7 +479,7 @@ static bool ntpSync(int64_t& offsetUs, int64_t& rttUs) {
     udp_remove(pcb);
     if (good && offsetUs + (int64_t)time_us_64() <
                     toUnixSeconds(2026, 1, 1, 0, 0, 0) * kUsPerSecond) {
-        printf("Time: NTP gave a time before 2026; ignoring it\n");
+        tlog("Time: NTP gave a time before 2026; ignoring it\n");
         good = false;
     }
     return good;
@@ -486,7 +534,7 @@ static int join(uint32_t auth) {
             link = CYW43_LINK_JOIN;
         }
         if (link != last && link != CYW43_LINK_JOIN) {
-            printf("Time: WiFi %s after %.1f s\n", linkName(link),
+            tlog("Time: WiFi %s after %.1f s\n", linkName(link),
                    (time_us_64() - start) / 1e6);
         }
         last = link;
@@ -500,7 +548,7 @@ static int join(uint32_t auth) {
             return PICO_ERROR_CONNECT_FAILED;
         }
         if (time_us_64() >= until) {
-            printf("Time: WiFi gave up after %u s: %s; %d scans didn't see %s\n",
+            tlog("Time: WiFi gave up after %u s: %s; %d scans didn't see %s\n",
                    (unsigned)(kJoinTimeoutMs / 1000), linkName(link), unseen,
                    SHOW_WIFI_SSID);
             return PICO_ERROR_TIMEOUT;
@@ -515,17 +563,17 @@ static bool wifiConnect() {
     //
     // The password's length (never the password) shows whether it made it
     // through the build intact.
-    printf("Time: joining WiFi %s (password %u characters)\n", SHOW_WIFI_SSID,
+    tlog("Time: joining WiFi %s (password %u characters)\n", SHOW_WIFI_SSID,
            (unsigned)strlen(SHOW_WIFI_PASSWORD));
     int r = join(CYW43_AUTH_WPA2_AES_PSK);
     if (r == PICO_ERROR_BADAUTH) {
         //
         // A router in WPA2/WPA3 mode can turn down a WPA2-only join.
-        printf("Time: WPA2 join turned down (%d); trying WPA2/WPA3\n", r);
+        tlog("Time: WPA2 join turned down (%d); trying WPA2/WPA3\n", r);
         r = join(CYW43_AUTH_WPA3_WPA2_AES_PSK);
     }
     if (r != 0) {
-        printf("Time: not on WiFi yet (%d); checking again in a minute\n", r);
+        tlog("Time: not on WiFi yet (%d); checking again in a minute\n", r);
         return false;
     }
     return true;
@@ -538,7 +586,7 @@ static void wifiCameUp() {
     // trip times. Turned off once we're on, not before: the uber test, which
     // joins this network in 10 s, leaves it alone while it joins.
     cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
-    printf("Time: on WiFi\n");
+    tlog("Time: on WiFi\n");
 }
 
 //
@@ -587,7 +635,7 @@ static bool radioStart() {
     gpio_put(CYW43_DEFAULT_PIN_WL_REG_ON, false);
     sleep_ms(kRadioOffMs);
     if (cyw43_arch_init() != 0) {
-        printf("Time: no radio, so no NTP; going by the RTC alone\n");
+        tlog("Time: no radio, so no NTP; going by the RTC alone\n");
         return false;
     }
     int err = 0;
@@ -595,11 +643,11 @@ static bool radioStart() {
         err = cyw43_gpio_set(&cyw43_state, CYW43_WL_GPIO_LED_PIN, false);
         if (err == 0) {
             if (tries > 1) {
-                printf("Time: the radio came up on try %d\n", tries);
+                tlog("Time: the radio came up on try %d\n", tries);
             }
             break;
         }
-        printf("Time: the radio didn't come up (%d), trying again\n", err);
+        tlog("Time: the radio didn't come up (%d), trying again\n", err);
         //
         // A failed bring-up leaves the gSPI PIO claimed; let it go first.
         cyw43_thread_enter();
@@ -608,7 +656,7 @@ static bool radioStart() {
         sleep_ms(500);
     }
     if (err != 0) {
-        printf("Time: no radio, so no NTP; going by the RTC alone\n");
+        tlog("Time: no radio, so no NTP; going by the RTC alone\n");
         return false;
     }
     cyw43_arch_enable_sta_mode();
@@ -656,7 +704,7 @@ static bool otaPushed = false;
 static volatile bool core0Lockable = false;
 
 static void otaProgress(uint32_t done, uint32_t total) {
-    printf("OTA: %lu/%lu blocks (%lu%%)\n", (unsigned long)done,
+    tlog("OTA: %lu/%lu blocks (%lu%%)\n", (unsigned long)done,
            (unsigned long)total, (unsigned long)(done * 100 / total));
 }
 
@@ -670,7 +718,7 @@ static void otaInit() {
         s.otaSlot = (int8_t)otaBoot.partition;
         s.otaTrial = otaBoot.trial;
     });
-    printf("OTA: %.*s, running from slot %s%s\n", labelLen(), kLabel,
+    tlog("OTA: %.*s, running from slot %s%s\n", labelLen(), kLabel,
            ota::slotName(otaBoot.partition),
            !otaBoot.trial ? ""
            : otaPushed    ? " as a TRIAL: commits once WiFi, the update server "
@@ -680,7 +728,7 @@ static void otaInit() {
 }
 
 static void otaCommit() {
-    printf("OTA: committing (core 0 %s, %lu frames drawn)\n",
+    tlog("OTA: committing (core 0 %s, %lu frames drawn)\n",
            core0Lockable ? "ready to pause" : "NOT set up to pause",
            (unsigned long)framesDrawn);
     stdio_flush();
@@ -688,11 +736,11 @@ static void otaCommit() {
     if (ota::commit()) {
         otaCommitted = true;
         update([&](TimeStatus& s) { s.otaTrial = false; });
-        printf(">>> OTA: COMMITTED %.*s in slot %s: it's the one that "
+        tlog(">>> OTA: COMMITTED %.*s in slot %s: it's the one that "
                "boots now\n",
                labelLen(), kLabel, ota::slotName(otaBoot.partition));
     } else {
-        printf(">>> OTA: commit FAILED: the bootrom will roll back to the "
+        tlog(">>> OTA: commit FAILED: the bootrom will roll back to the "
                "old image\n");
     }
 }
@@ -731,11 +779,11 @@ static void otaPoll(bool wifiIsUp) {
         if (server.start()) {
             otaServer = &server;
             update([&](TimeStatus& s) { s.otaListening = true; });
-            printf("OTA: update server listening on %s:%u (%s.local)\n",
+            tlog("OTA: update server listening on %s:%u (%s.local)\n",
                    ip4addr_ntoa(netif_ip4_addr(&cyw43_state.netif[CYW43_ITF_STA])),
                    ota::kDefaultPort, kOtaName);
         } else {
-            printf("OTA: the update server didn't start\n");
+            tlog("OTA: the update server didn't start\n");
             return;
         }
     }
@@ -757,7 +805,7 @@ static void otaPoll(bool wifiIsUp) {
         to_ms_since_boot(get_absolute_time()) - otaServer->updateReadyAtMs() >
             500) {
         at("OTA: rebooting into the new image");
-        printf(">>> OTA: new image written and checked, rebooting into it\n");
+        tlog(">>> OTA: new image written and checked, rebooting into it\n");
         //
         // Say goodbye to the access point before the radio goes dark. The
         // new image joins again within seconds, and if the AP still holds
@@ -776,7 +824,7 @@ static void otaPoll(bool wifiIsUp) {
 static void doRtcRead() {
     int64_t offset;
     if (!rtcRead(offset)) {
-        printf("Time: couldn't read the DS3231\n");
+        tlog("Time: couldn't read the DS3231\n");
         return;
     }
     int64_t step = publish(offset, TimeSource::RTC);
@@ -811,7 +859,7 @@ static void core1Main() {
         int y, mo, d, h, mi, s;
         localTime((int64_t)time_us_64() + currentOffset(), 0, y, mo, d, h, mi,
                   s);
-        printf("Time: DS3231 says %04d-%02d-%02d %02d:%02d:%02d UTC\n", y, mo,
+        tlog("Time: DS3231 says %04d-%02d-%02d %02d:%02d:%02d UTC\n", y, mo,
                d, h, mi, s);
     }
 
@@ -839,7 +887,7 @@ static void core1Main() {
                     (link == CYW43_LINK_JOIN || link == CYW43_LINK_NOIP) &&
                     now - joinStartedUs < kJoinGiveUpUs;
                 if (underway) {
-                    printf("Time: WiFi still %s; leaving it to finish\n",
+                    tlog("Time: WiFi still %s; leaving it to finish\n",
                            linkName(link));
                 } else {
                     joinStartedUs = time_us_64();
@@ -869,7 +917,7 @@ static void core1Main() {
                         s.ntpRttUs = rtt;
                         s.ntpStepUs = step;
                     });
-                    printf("Time: NTP moved the clock %+.1f ms (round trip "
+                    tlog("Time: NTP moved the clock %+.1f ms (round trip "
                            "%.1f ms)\n",
                            step / 1000.0, rtt / 1000.0);
                     if (rtcWrite(offset)) {
@@ -881,14 +929,14 @@ static void core1Main() {
                     update([&](TimeStatus& s) { s.ntpBad++; });
                     uint64_t t = time_us_64();
                     if (lastRejoinUs == 0 || t - lastRejoinUs >= kRejoinEveryUs) {
-                        printf("Time: NTP failed on a link that says it's up; "
+                        tlog("Time: NTP failed on a link that says it's up; "
                                "leaving the WiFi and joining again\n");
                         lastRejoinUs = t;
                         wifiLeave();
                         nextWifi = 0;
                         nextNtp = 0;
                     } else {
-                        printf("Time: NTP failed; trying again in 5 minutes\n");
+                        tlog("Time: NTP failed; trying again in 5 minutes\n");
                         nextNtp = t + kNtpRetryUs;
                     }
                 }
@@ -950,6 +998,7 @@ void TimeService::printHealth() {
 
 void TimeService::start() {
     critical_section_init(&lock);
+    queue_init(&logQueue, sizeof(LogLine), 48);
     for (auto& w : core1Stack) {
         w = kStackPaint;
     }
@@ -973,8 +1022,13 @@ void TimeService::start() {
         }
     }
     multicore_launch_core1_with_stack(core1Main, core1Stack, sizeof(core1Stack));
-    while (multicore_fifo_pop_blocking() != kReady) {
+    uint32_t got = 0;
+    while (got != kReady) {
+        if (!multicore_fifo_pop_timeout_us(10000, &got)) {
+            logDrain(8);
+        }
     }
+    logDrain(64);
 #if SHOW_OTA
     //
     // Core 1 writes the flash during an update, and core 0 runs from it, so
@@ -982,7 +1036,7 @@ void TimeService::start() {
     // multicore FIFO, so it comes after the ready signal above.)
     core0Lockable = flash_safe_execute_core_init();
     if (!core0Lockable) {
-        printf("OTA: couldn't set core 0 up for flash writes; no updates\n");
+        tlog("OTA: couldn't set core 0 up for flash writes; no updates\n");
     }
 #endif
 }
