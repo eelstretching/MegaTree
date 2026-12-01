@@ -30,6 +30,7 @@ enum SceneId : uint8_t {
     SWIRL,
     ICICLES,
     LEAP,
+    LEAP2,
     CANDY_CANE,
     GREETINGS,
     NUM_SCENES,
@@ -47,7 +48,8 @@ constexpr Scene kScenes[NUM_SCENES] = {
     {CLASSIC, "Classic", 4 * 60},
     {SWIRL, "Swirl", 4 * 60},
     {ICICLES, "Icicles", 3 * 60},
-    {LEAP, "Leap", 2 * 60},
+    {LEAP, "Leap", 2 * 30},
+    {LEAP2, "Leap2", 2 * 30},
     {CANDY_CANE, "Candy cane", 3 * 60},
     {GREETINGS, "Greetings", 2 * 60},
 };

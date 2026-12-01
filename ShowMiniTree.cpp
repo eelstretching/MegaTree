@@ -30,6 +30,7 @@
 #include "RingChase.h"
 #include "ColorWipe.h"
 #include "RotatingColumns.h"
+#include "RotatingRows.h"
 #include "ShowDirector.h"
 #include "ShowTime.h"
 #include "ShowTreeAnimator.h"
@@ -141,9 +142,16 @@ int main() {
     tree.set(ICICLES, &icicles);
 
     //
-    // Leap: red and green columns turning round the tree.
-    RotatingColumns columns(&canvas, &xmasColors, 2, rgColors, 2);
+    // Leap: red and green columns running up the tree.
+    RotatingColumns columns(&canvas, &xmasColors, 2, rgColors, 5);
+    columns.setFPS(10);
     tree.set(LEAP, &columns);
+
+    //
+    // Leap2: red and green rows rotation around the tree.
+    RotatingRows rows(&canvas, &xmasColors, 2, rgColors, 5);
+    rows.setFPS(10);
+    tree.set(LEAP2, &rows);
 
     //
     // Candy cane: a slow red and white marquee.
