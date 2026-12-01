@@ -77,16 +77,21 @@ else()
     message(STATUS "Show: no over-the-air updates (needs WiFi and the processor board)")
 endif()
 set(SHOW_OTA ${SHOW_OTA} PARENT_SCOPE)
-# -DSHOW_OTA_TBYB=OFF builds plain (not try-before-you-buy) images: no trial
-# and no commit, so no rollback either. For getting a prop going over USB
-# while a commit problem is chased down.
-option(SHOW_OTA_TBYB "Show OTA images are try-before-you-buy (trial + commit)" ON)
-
 # show_ota(target name): sets a show firmware up for over-the-air updates, if
 # this build has them. It answers to <name>.local and labels its image with
 # the target's name (e.g. ShowTree), which show/push.py checks before a push.
-# The image is "try before you buy": after a push the bootrom runs it as a
-# trial and rolls it back unless it commits within 16.7 s.
+#
+# It makes two images of the firmware:
+#   <target>.uf2      a plain image, for loading over USB. It runs straight
+#                     away, like any other firmware.
+#   <target>_ota.uf2  the same firmware as a "try before you buy" image, for
+#                     show/push.py. After a push the bootrom runs it as a trial
+#                     and rolls it back unless it commits within 16.7 s, which
+#                     it does once it's on WiFi with its update server up.
+# A trial loaded over USB has to commit before it has joined WiFi, and that
+# commit (a flash write with core 0 paused) left the WiFi join that followed
+# stuck, 0 times out of 7 on the bench board, against 5 out of 5 for a plain
+# image. Hence a plain image for USB.
 function(show_ota target name)
     if(NOT SHOW_OTA)
         return()
@@ -100,9 +105,29 @@ function(show_ota target name)
         "}\n")
     configure_file(${src}.in ${src} COPYONLY)
     target_sources(${target} PRIVATE ${src})
-    if(SHOW_OTA_TBYB)
-        target_compile_definitions(${target} PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
+    #
+    # The pushed image: the same sources, libraries and settings, as TBYB.
+    get_target_property(dir ${target} SOURCE_DIR)
+    get_target_property(sources ${target} SOURCES)
+    get_target_property(libs ${target} LINK_LIBRARIES)
+    get_target_property(defs ${target} COMPILE_DEFINITIONS)
+    set(abs_sources "")
+    foreach(f ${sources})
+        if(NOT IS_ABSOLUTE ${f})
+            set(f ${dir}/${f})
+        endif()
+        list(APPEND abs_sources ${f})
+    endforeach()
+    add_executable(${target}_ota ${abs_sources})
+    target_link_libraries(${target}_ota ${libs})
+    if(defs)
+        target_compile_definitions(${target}_ota PRIVATE ${defs})
     endif()
+    target_compile_definitions(${target}_ota PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
+    pico_set_program_name(${target}_ota "${target}")
+    pico_enable_stdio_uart(${target}_ota 1)
+    pico_enable_stdio_usb(${target}_ota 1)
+    pico_add_extra_outputs(${target}_ota)
 endfunction()
 
 # The Swirl scene's band colors, shared by the trees and the arches.

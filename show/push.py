@@ -2,7 +2,7 @@
 """Push new show firmware to the props on the lawn over WiFi (see show/OTA.md).
 
     show/push.py status              # what every prop is running, slot A or B, committed or not
-    show/push.py tree                # push build-pb/ShowTree.uf2 to showtree.local
+    show/push.py tree                # push build-pb/ShowTree_ota.uf2 to showtree.local
     show/push.py arches1 arches2     # several props, one after another
     show/push.py all                 # every prop
     show/push.py tree --stress 10    # push the tree's image 10 times (A, B, A, B...)
@@ -10,7 +10,8 @@
 
 Props: tree (ShowTree), arches1 (ShowArches1), arches2 (ShowArches2), mini (ShowMiniTree).
 
-Each push writes the slot the prop isn't running from, checks it, and reboots into it as a trial.
+It pushes the "_ota" image of each firmware (ShowTree_ota.uf2 and so on), the try-before-you-buy
+build; the plain ShowTree.uf2 is for USB. Each push writes the slot the prop isn't running from, checks it, and reboots into it as a trial.
 The new image has to get WiFi, its update server and its lights going within 16.7 s, or the
 bootrom puts the old one back. This script waits and says which happened.
 
@@ -74,10 +75,10 @@ def status(props, args):
 def push_one(prop, args):
     fw, _ = PROPS[prop]
     host = host_for(prop, args)
-    path = os.path.join(args.build, f"{fw}.uf2")
+    path = os.path.join(args.build, f"{fw}_ota.uf2")
     print(f"=== {prop}: {path} -> {host}")
     if not os.path.exists(path):
-        print(f"  no {path}; build it first (ninja -C build-pb {fw})")
+        print(f"  no {path}; build it first (ninja -C build-pb {fw}_ota)")
         return False
     try:
         image = ota_push.Image(path)
