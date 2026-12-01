@@ -3,9 +3,9 @@
 // pixel goes dark per second, zooming digits for the last ten seconds, and
 // fireworks at midnight. See newyear/include/NewYearShow.h for the details.
 //
-// The time comes from the board's DS3231 RTC, which keeps UTC (that's what
-// the universal-strip-controller's wifi_rtc_sync example writes to it). We
-// add UTC_OFFSET_MINUTES to get local time.
+// The time comes from the board's DS3231 RTC, which keeps UTC (as the show's
+// NTP sync and the processor board's tools/set_rtc.py write it). We add
+// UTC_OFFSET_MINUTES to get local time.
 //
 // Commands over serial (UART or USB), one per line:
 //
@@ -31,10 +31,9 @@
 #include "ds3231.hpp"
 #include "hardware/i2c.h"
 #include "pico/stdlib.h"
-#include "status_lights.hpp"
 
 #define NUM_STRIPS 32
-// The universal-strip-controller's LED outputs are GPIO0-31.
+// The LED processor board's LED outputs are GPIO0-31.
 #define START_PIN 0
 #define STRIP_LEN 200
 // One canvas row per straight strand, x running up from the bottom.
@@ -48,8 +47,8 @@
 // December 31st, so no daylight saving.
 #define UTC_OFFSET_MINUTES (-5 * 60)
 
-// The board's default I2C is the DS3231's bus: I2C1 on GPIO42/43 on the
-// universal-strip-controller, I2C0 on GPIO32/33 on the LED processor board.
+// The board's default I2C is the DS3231's bus: I2C0 on GPIO32/33 on the LED
+// processor board.
 #define RTC_I2C I2C_INSTANCE(PICO_DEFAULT_I2C)
 #define RTC_SDA_PIN PICO_DEFAULT_I2C_SDA_PIN
 #define RTC_SCL_PIN PICO_DEFAULT_I2C_SCL_PIN
@@ -178,40 +177,66 @@ static bool readLine(char *buf, int size, int &len) {
     }
 }
 
-//
-// Status light 0: green if we know the time, red if we don't. The LED
-// processor board has no status lights, so there it's a no-op (the status
-// line over USB says the same thing).
-#ifdef USC_STATUS_LIGHT_COUNT
-static StatusLights *lights = nullptr;
-#endif
-
-static void showClockLight() {
-#ifdef USC_STATUS_LIGHT_COUNT
-    lights->set(0, countdownClock.hasTime() ? RGB::Green : RGB::Red);
-    lights->update();
-#endif
+/// @brief Frees an I2C bus that the DS3231 is holding. If we reset in the
+/// middle of reading it, the DS3231 (which runs on, on its battery) can be
+/// left half way through sending a byte, holding SDA low and waiting for
+/// clocks that never come, and it then ignores us until it loses power. Up
+/// to nine clocks on SCL let it finish the byte, and a stop condition ends
+/// the transfer. (The same as rtcBusRecover() in show/src/ShowTime.cpp.)
+/// @return false if the bus is still stuck (SDA or SCL held low)
+static bool rtcBusRecover() {
+    gpio_init(RTC_SDA_PIN);
+    gpio_init(RTC_SCL_PIN);
+    gpio_pull_up(RTC_SDA_PIN);
+    gpio_pull_up(RTC_SCL_PIN);
+    // Open drain by hand: drive low by switching the pin to an output (its
+    // output value is 0), let it float high by switching it back to an input.
+    gpio_put(RTC_SDA_PIN, 0);
+    gpio_put(RTC_SCL_PIN, 0);
+    gpio_set_dir(RTC_SDA_PIN, GPIO_IN);
+    gpio_set_dir(RTC_SCL_PIN, GPIO_IN);
+    sleep_us(10);
+    if (!gpio_get(RTC_SCL_PIN)) {
+        printf("The RTC's I2C clock line (GPIO%d) is stuck low\n", RTC_SCL_PIN);
+        return false;
+    }
+    if (gpio_get(RTC_SDA_PIN)) {
+        return true;  // The bus is free.
+    }
+    int clocks = 0;
+    while (!gpio_get(RTC_SDA_PIN) && clocks < 9) {
+        gpio_set_dir(RTC_SCL_PIN, GPIO_OUT);
+        sleep_us(5);
+        gpio_set_dir(RTC_SCL_PIN, GPIO_IN);
+        sleep_us(5);
+        clocks++;
+    }
+    // A stop: SDA low to high while SCL is high.
+    gpio_set_dir(RTC_SDA_PIN, GPIO_OUT);
+    sleep_us(5);
+    gpio_set_dir(RTC_SCL_PIN, GPIO_IN);
+    sleep_us(5);
+    gpio_set_dir(RTC_SDA_PIN, GPIO_IN);
+    sleep_us(5);
+    bool freed = gpio_get(RTC_SDA_PIN) && gpio_get(RTC_SCL_PIN);
+    printf("The RTC was holding the I2C bus; %d clocks %s it\n", clocks,
+           freed ? "freed" : "did NOT free");
+    return freed;
 }
 
 int main() {
     stdio_init_all();
 
-#ifdef USC_STATUS_LIGHT_COUNT
-    static StatusLights statusLights(PICO_DEFAULT_WS2812_PIN,
-                                     USC_STATUS_LIGHT_COUNT);
-    lights = &statusLights;
-    lights->begin();
-#endif
-
     //
     // The RTC.
+    bool busFree = rtcBusRecover();
     i2c_init(RTC_I2C, RTC_BAUDRATE);
     gpio_set_function(RTC_SDA_PIN, GPIO_FUNC_I2C);
     gpio_set_function(RTC_SCL_PIN, GPIO_FUNC_I2C);
     gpio_pull_up(RTC_SDA_PIN);
     gpio_pull_up(RTC_SCL_PIN);
     static Ds3231 ds3231(RTC_I2C);
-    if (ds3231.init()) {
+    if (busFree && ds3231.init()) {
         rtc = &ds3231;
         if (ds3231.lostPower()) {
             printf("The RTC lost power, so its time can't be trusted. Set it "
@@ -222,8 +247,6 @@ int main() {
     } else {
         printf("No RTC on the bus. Set the time with T, or rehearse with R.\n");
     }
-
-    showClockLight();
 
     //
     // A canvas made out of strips.
@@ -254,7 +277,6 @@ int main() {
 
         if (readLine(line, sizeof(line), len)) {
             handleCommand(line, show);
-            showClockLight();
         }
 
         uint32_t now = to_ms_since_boot(get_absolute_time());

@@ -24,23 +24,14 @@ if (EXISTS ${picoVscode})
 endif()
 # ====================================================================================
 
-# Builds for the universal-strip-controller board (a custom RP2350B design).
-# Its board header lives with that project's firmware rather than being
-# copied here, so the two can't drift apart. The prototype breakout's header
-# (waveshare_core2350b_prototype) is in the same directory.
-set(USC_FIRMWARE_PATH ${CMAKE_CURRENT_LIST_DIR}/../universal-strip-controller/firmware
-    CACHE PATH "Path to the universal-strip-controller firmware directory")
-#
-# MegaTree and NewYear also build for the LED processor board
-# (-DPICO_BOARD=led_processor_board, or the "LED processor board" preset in
-# CMakePresets.json), whose header lives in its own repo's firmware.
+# Builds for the LED processor board (a custom RP2350B design). Its board
+# header and DS3231 driver live with that project's firmware rather than being
+# copied here, so the two can't drift apart. The show also builds for a
+# Pico 2 W (-DPICO_BOARD=pico2_w).
 set(LPB_FIRMWARE_PATH ${CMAKE_CURRENT_LIST_DIR}/../led-processor-board/firmware
     CACHE PATH "Path to the led-processor-board firmware directory")
-set(PICO_BOARD_HEADER_DIRS ${USC_FIRMWARE_PATH}/boards ${LPB_FIRMWARE_PATH}/boards)
-# Lets board headers #include "boards/other.h" (see the note in the
-# universal-strip-controller firmware's CMakeLists.txt).
-include_directories(${USC_FIRMWARE_PATH})
-set(PICO_BOARD universal_strip_controller CACHE STRING "Board type")
+set(PICO_BOARD_HEADER_DIRS ${LPB_FIRMWARE_PATH}/boards)
+set(PICO_BOARD led_processor_board CACHE STRING "Board type")
 
 # Pull in Raspberry Pi Pico SDK (must be before project)
 include(pico_sdk_import.cmake)
@@ -54,22 +45,18 @@ pico_sdk_init()
 set(PICOLEDS_PATH ${CMAKE_CURRENT_LIST_DIR}/../PicoLEDs CACHE PATH
     "Path to a PicoLEDs checkout")
 add_subdirectory(${PICOLEDS_PATH}/src ${CMAKE_BINARY_DIR}/PicoLEDs)
-# PicoLEDs' headers don't build cleanly under -Wall -Wextra, which the
-# StatusLights driver uses, so treat them as system headers.
+# PicoLEDs' headers don't build cleanly under -Wall -Wextra, so treat them as
+# system headers.
 get_target_property(PICOLEDS_INCLUDES PicoLEDs INTERFACE_INCLUDE_DIRECTORIES)
 set_target_properties(PicoLEDs PROPERTIES
     INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${PICOLEDS_INCLUDES}")
 
-# The board's status lights driver, from the universal-strip-controller firmware.
-add_subdirectory(${USC_FIRMWARE_PATH}/drivers/status_lights ${CMAKE_BINARY_DIR}/status_lights)
-
 # The DS3231 driver uses the SDK's datetime_t, which is only built in on the
-# RP2040 unless we ask for it (the universal-strip-controller firmware does
-# the same).
+# RP2040 unless we ask for it.
 add_compile_definitions(PICO_INCLUDE_RTC_DATETIME=1)
 
-# The board's DS3231 RTC driver, from the universal-strip-controller firmware.
-add_subdirectory(${USC_FIRMWARE_PATH}/drivers/ds3231 ${CMAKE_BINARY_DIR}/ds3231)
+# The board's DS3231 RTC driver, from the led-processor-board firmware.
+add_subdirectory(${LPB_FIRMWARE_PATH}/drivers/ds3231 ${CMAKE_BINARY_DIR}/ds3231)
 
 # Leaping arches: the Arch and Archimation classes.
 add_subdirectory(arches)
@@ -94,7 +81,6 @@ pico_enable_stdio_usb(MegaTree 1)
 # Add the standard library to the build
 target_link_libraries(MegaTree
     PicoLEDs
-    usc_status_lights
     pico_stdlib
 )
 
@@ -154,8 +140,7 @@ pico_enable_stdio_usb(NewYear 1)
 target_link_libraries(NewYear
     NewYearShow
     PicoLEDs
-    usc_status_lights
-    usc_ds3231
+    ds3231
     hardware_i2c
     pico_stdlib
 )
