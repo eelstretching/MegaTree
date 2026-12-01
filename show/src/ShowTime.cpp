@@ -535,6 +535,11 @@ static void otaInit() {
 }
 
 static void otaCommit() {
+    printf("OTA: committing (core 0 %s, %lu frames drawn)\n",
+           core0Lockable ? "ready to pause" : "NOT set up to pause",
+           (unsigned long)framesDrawn);
+    stdio_flush();
+    sleep_ms(50);  // Let it reach the laptop, in case the commit hangs.
     if (ota::commit()) {
         otaCommitted = true;
         update([&](TimeStatus& s) { s.otaTrial = false; });

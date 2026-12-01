@@ -70,6 +70,10 @@ else()
     message(STATUS "Show: no over-the-air updates (needs WiFi and the processor board)")
 endif()
 set(SHOW_OTA ${SHOW_OTA} PARENT_SCOPE)
+# -DSHOW_OTA_TBYB=OFF builds plain (not try-before-you-buy) images: no trial
+# and no commit, so no rollback either. For getting a prop going over USB
+# while a commit problem is chased down.
+option(SHOW_OTA_TBYB "Show OTA images are try-before-you-buy (trial + commit)" ON)
 
 # show_ota(target name): sets a show firmware up for over-the-air updates, if
 # this build has them. It answers to <name>.local and labels its image with
@@ -89,7 +93,9 @@ function(show_ota target name)
         "}\n")
     configure_file(${src}.in ${src} COPYONLY)
     target_sources(${target} PRIVATE ${src})
-    target_compile_definitions(${target} PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
+    if(SHOW_OTA_TBYB)
+        target_compile_definitions(${target} PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
+    endif()
 endfunction()
 
 # The Swirl scene's band colors, shared by the trees and the arches.
