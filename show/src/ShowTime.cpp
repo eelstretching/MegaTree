@@ -93,6 +93,18 @@ const char* TimeService::hostName() {
 #endif
 }
 
+//
+// Core 1's health, for S. Core 1 writes these without a lock (a word each),
+// core 0 only reads them.
+static volatile uint64_t core1BeatUs = 0;
+static const char* volatile core1Where = "starting";
+static volatile uint32_t core1Beats = 0;
+
+static inline void at(const char* where) {
+    core1Where = where;
+    core1BeatUs = time_us_64();
+}
+
 TimeStatus TimeService::status() {
     critical_section_enter_blocking(&lock);
     TimeStatus s = shared;
@@ -493,6 +505,7 @@ static int join(uint32_t auth) {
                    SHOW_WIFI_SSID);
             return PICO_ERROR_TIMEOUT;
         }
+        at("joining WiFi");
         cyw43_arch_poll();
         cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
     }
@@ -743,6 +756,7 @@ static void otaPoll(bool wifiIsUp) {
     if (otaServer->updateReady() &&
         to_ms_since_boot(get_absolute_time()) - otaServer->updateReadyAtMs() >
             500) {
+        at("OTA: rebooting into the new image");
         printf(">>> OTA: new image written and checked, rebooting into it\n");
         //
         // Say goodbye to the access point before the radio goes dark. The
@@ -775,6 +789,7 @@ static void core1Main() {
     otaInit();
 #endif
 #if SHOW_WIFI
+    at("starting the radio");
     radio = radioStart();
 #endif
     update([&](TimeStatus& s) { s.radioOk = radio; });
@@ -785,8 +800,10 @@ static void core1Main() {
 #if SHOW_OTA
     //
     // Before the RTC, so a DS3231 that misbehaves can't hold up the commit.
+    at("committing a USB-loaded trial");
     otaCommitLocalTrial();
 #endif
+    at("starting the RTC");
     bool rtcOk = rtcStart();
     update([&](TimeStatus& s) { s.rtcOk = rtcOk; });
     if (rtcOk) {
@@ -808,9 +825,13 @@ static void core1Main() {
 #endif
     while (true) {
         uint64_t now = time_us_64();
+        core1Beats = core1Beats + 1;
+        at("loop");
 #if SHOW_WIFI
         if (radio) {
+            at("cyw43 poll (WiFi, update server)");
             cyw43_arch_poll();
+            at("loop");
             bool up = wifiUp();
             if (!up && now >= nextWifi) {
                 int link = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
@@ -822,6 +843,7 @@ static void core1Main() {
                            linkName(link));
                 } else {
                     joinStartedUs = time_us_64();
+                    at("joining WiFi");
                     up = wifiConnect();
                 }
                 nextWifi = time_us_64() + kWifiRetryUs;
@@ -832,11 +854,13 @@ static void core1Main() {
             wasUp = up;
             update([&](TimeStatus& s) { s.wifiUp = up; });
 #if SHOW_OTA
+            at("OTA poll");
             otaPoll(up);
 #endif
             if (up && (now >= nextNtp || ntpWanted)) {
                 ntpWanted = false;
                 int64_t offset, rtt;
+                at("NTP");
                 if (ntpSync(offset, rtt)) {
                     int64_t step = publish(offset, TimeSource::NTP);
                     update([&](TimeStatus& s) {
@@ -873,10 +897,12 @@ static void core1Main() {
 #endif
         if (rtcOk && now >= nextRtc) {
             nextRtc = now + kRtcReadEveryUs;
+            at("RTC read");
             doRtcRead();
         }
 #if SHOW_WIFI
         if (radio) {
+            at("waiting for work");
             cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
             continue;
         }
@@ -896,8 +922,56 @@ static void core1Main() {
 // (8-byte aligned, as the ARM calling convention wants the stack.)
 alignas(8) static uint32_t core1Stack[8 * 1024 / sizeof(uint32_t)];
 
+//
+// Both stacks are painted with this at start, so S can say how deep each has
+// ever gone.
+static constexpr uint32_t kStackPaint = 0x5ca1ab1eu;
+extern "C" uint32_t __StackLimit[], __StackTop[];
+extern "C" uint32_t __scratch_x_end__[], __scratch_y_start__[], __scratch_y_end__[];
+static uint32_t* core0StackBottom = __StackTop;
+
+static uint32_t untouched(const uint32_t* bottom, const uint32_t* top) {
+    const uint32_t* p = bottom;
+    while (p < top && *p == kStackPaint) {
+        p++;
+    }
+    return (uint32_t)((p - bottom) * sizeof(uint32_t));
+}
+
+void TimeService::printHealth() {
+    uint64_t ago = (time_us_64() - core1BeatUs) / 1000;
+    printf("      core 1: %s, %llu ms ago (loop %lu); stack never touched: "
+           "core 1 %lu of %u B, core 0 %lu B\n",
+           core1Where, (unsigned long long)ago, (unsigned long)core1Beats,
+           (unsigned long)untouched(core1Stack, core1Stack + count_of(core1Stack)),
+           (unsigned)sizeof(core1Stack),
+           (unsigned long)untouched(core0StackBottom, __StackTop));
+}
+
 void TimeService::start() {
     critical_section_init(&lock);
+    for (auto& w : core1Stack) {
+        w = kStackPaint;
+    }
+    //
+    // Core 0's stack, which can run down through SCRATCH_Y and SCRATCH_X
+    // (skipping any code or data the build put there), below where we are
+    // now, less a margin for this function's own frame.
+    {
+        uint32_t* bottom = __StackLimit;
+        if (__scratch_x_end__ > bottom) {
+            bottom = __scratch_x_end__;
+        }
+        if (+__scratch_y_end__ > +__scratch_y_start__) {
+            bottom = __scratch_y_end__;
+        }
+        core0StackBottom = bottom;
+        uint32_t* sp;
+        __asm volatile("mov %0, sp" : "=r"(sp));
+        for (uint32_t* p = bottom; p < sp - 64; p++) {
+            *p = kStackPaint;
+        }
+    }
     multicore_launch_core1_with_stack(core1Main, core1Stack, sizeof(core1Stack));
     while (multicore_fifo_pop_blocking() != kReady) {
     }

@@ -105,6 +105,7 @@ void ShowDirector::printStatus() {
             printf("\n");
         }
     }
+    TimeService::printHealth();
 }
 
 void ShowDirector::printHelp() {
