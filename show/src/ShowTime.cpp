@@ -448,7 +448,19 @@ static bool wifiConnect() {
                                                20000);
     }
     if (r != 0) {
-        printf("Time: couldn't join WiFi (%d); trying again in a minute\n", r);
+        //
+        // A timeout can mean the router never let us on, or that it did but
+        // its DHCP server never gave us an address (a full address pool, say).
+        // The link status tells those apart.
+        int link = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
+        const char* why = link == CYW43_LINK_NOIP ? "joined, but DHCP gave no IP address"
+                          : link == CYW43_LINK_JOIN ? "still joining"
+                          : link == CYW43_LINK_NONET ? "network not found"
+                          : link == CYW43_LINK_BADAUTH ? "password turned down"
+                          : link == CYW43_LINK_FAIL ? "join failed"
+                                                    : "not joined";
+        printf("Time: couldn't join WiFi (%d: %s); trying again in a minute\n",
+               r, why);
         return false;
     }
     printf("Time: on WiFi\n");
