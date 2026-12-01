@@ -512,17 +512,27 @@ static bool wifiConnect() {
         r = join(CYW43_AUTH_WPA3_WPA2_AES_PSK);
     }
     if (r != 0) {
-        printf("Time: couldn't join WiFi (%d); trying again in a minute\n", r);
+        printf("Time: not on WiFi yet (%d); checking again in a minute\n", r);
         return false;
     }
+    return true;
+}
+
+/// @brief Called once each time the WiFi comes up, however long it took.
+static void wifiCameUp() {
     //
     // Power saving makes the radio slow to answer, which spoils NTP's round
     // trip times. Turned off once we're on, not before: the uber test, which
     // joins this network in 10 s, leaves it alone while it joins.
     cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
     printf("Time: on WiFi\n");
-    return true;
 }
+
+//
+// A join that has got as far as DHCP is left to finish: starting it over
+// every minute also starts DHCP over, and a router that's slow to answer
+// DHCP then never gets the chance. Only after this long is it started over.
+static constexpr uint64_t kJoinGiveUpUs = 3ull * 60 * 1000000;
 
 static bool radioStart() {
     //
@@ -734,6 +744,8 @@ static void core1Main() {
 #if SHOW_WIFI
     uint64_t nextNtp = 0;
     uint64_t nextWifi = 0;
+    uint64_t joinStartedUs = 0;
+    bool wasUp = false;
 #endif
     while (true) {
         uint64_t now = time_us_64();
@@ -742,9 +754,23 @@ static void core1Main() {
             cyw43_arch_poll();
             bool up = wifiUp();
             if (!up && now >= nextWifi) {
-                up = wifiConnect();
+                int link = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
+                bool underway =
+                    (link == CYW43_LINK_JOIN || link == CYW43_LINK_NOIP) &&
+                    now - joinStartedUs < kJoinGiveUpUs;
+                if (underway) {
+                    printf("Time: WiFi still %s; leaving it to finish\n",
+                           linkName(link));
+                } else {
+                    joinStartedUs = time_us_64();
+                    up = wifiConnect();
+                }
                 nextWifi = time_us_64() + kWifiRetryUs;
             }
+            if (up && !wasUp) {
+                wifiCameUp();
+            }
+            wasUp = up;
             update([&](TimeStatus& s) { s.wifiUp = up; });
 #if SHOW_OTA
             otaPoll(up);
