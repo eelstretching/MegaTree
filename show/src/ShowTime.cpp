@@ -733,7 +733,8 @@ static void core1Main() {
 // it: core 1 hung (no time, no WiFi, no OTA commit) while the lights went on.
 // Core 1 gets its own 8 KB here instead, which also leaves core 0 all 8 KB of
 // SCRATCH_X and SCRATCH_Y, and gives the WiFi stack on core 1 room to work.
-static uint32_t core1Stack[8 * 1024 / sizeof(uint32_t)];
+// (8-byte aligned, as the ARM calling convention wants the stack.)
+alignas(8) static uint32_t core1Stack[8 * 1024 / sizeof(uint32_t)];
 
 void TimeService::start() {
     critical_section_init(&lock);
