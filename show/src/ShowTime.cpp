@@ -534,6 +534,9 @@ static void wifiCameUp() {
 // DHCP then never gets the chance. Only after this long is it started over.
 static constexpr uint64_t kJoinGiveUpUs = 3ull * 60 * 1000000;
 
+/// @brief How long the radio is held powered off before it's brought up.
+static constexpr uint32_t kRadioOffMs = 250;
+
 static bool radioStart() {
     //
     // cyw43_arch_init() doesn't power the RM2 up: that happens on the first
@@ -542,6 +545,15 @@ static bool radioStart() {
     // fail, and the joins that follow then sit at "joining" for ever. So
     // bring it up here, check, and try again from scratch if it failed, the
     // way the processor board's uber_test and bringup do.
+    //
+    // Boots that the bootrom drives (a pushed image's trial, a rollback)
+    // leave the RM2 wedged, and the driver's own reset only holds WL_REG_ON
+    // low for 20 ms. So power the radio right off first, for long enough
+    // that it starts from cold, whatever the last boot left it doing.
+    gpio_init(CYW43_DEFAULT_PIN_WL_REG_ON);
+    gpio_set_dir(CYW43_DEFAULT_PIN_WL_REG_ON, GPIO_OUT);
+    gpio_put(CYW43_DEFAULT_PIN_WL_REG_ON, false);
+    sleep_ms(kRadioOffMs);
     if (cyw43_arch_init() != 0) {
         printf("Time: no radio, so no NTP; going by the RTC alone\n");
         return false;
