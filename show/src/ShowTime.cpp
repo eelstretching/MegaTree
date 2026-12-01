@@ -435,39 +435,91 @@ static bool wifiUp() {
 // router about 3), and 20 s wasn't always enough; the uber test's 30 s is.
 static constexpr uint32_t kJoinTimeoutMs = 30000;
 
+static const char* linkName(int link) {
+    switch (link) {
+        case CYW43_LINK_DOWN: return "down";
+        case CYW43_LINK_JOIN: return "joining";
+        case CYW43_LINK_NOIP: return "joined, waiting for an IP address (DHCP)";
+        case CYW43_LINK_UP: return "up";
+        case CYW43_LINK_FAIL: return "join failed";
+        case CYW43_LINK_NONET: return "network not seen";
+        case CYW43_LINK_BADAUTH: return "password turned down";
+        default: return "?";
+    }
+}
+
+/// @brief One join, like cyw43_arch_wifi_connect_timeout_ms, but saying how
+/// far it gets and when, and counting the scans that didn't see the network
+/// (the SDK's version quietly starts those over, so a network the radio
+/// never sees just looks like "still joining").
+static int join(uint32_t auth) {
+    int err = cyw43_arch_wifi_connect_async(SHOW_WIFI_SSID, SHOW_WIFI_PASSWORD,
+                                            auth);
+    if (err != 0) {
+        return err;
+    }
+    uint64_t start = time_us_64();
+    uint64_t until = start + (uint64_t)kJoinTimeoutMs * 1000;
+    int last = CYW43_LINK_DOWN;
+    int unseen = 0;
+    while (true) {
+        int link = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
+        if (link == CYW43_LINK_NONET) {
+            unseen++;
+            err = cyw43_arch_wifi_connect_async(SHOW_WIFI_SSID,
+                                                SHOW_WIFI_PASSWORD, auth);
+            if (err != 0) {
+                return err;
+            }
+            link = CYW43_LINK_JOIN;
+        }
+        if (link != last && link != CYW43_LINK_JOIN) {
+            printf("Time: WiFi %s after %.1f s\n", linkName(link),
+                   (time_us_64() - start) / 1e6);
+        }
+        last = link;
+        if (link == CYW43_LINK_UP) {
+            return 0;
+        }
+        if (link == CYW43_LINK_BADAUTH) {
+            return PICO_ERROR_BADAUTH;
+        }
+        if (link == CYW43_LINK_FAIL) {
+            return PICO_ERROR_CONNECT_FAILED;
+        }
+        if (time_us_64() >= until) {
+            printf("Time: WiFi gave up after %u s: %s; %d scans didn't see %s\n",
+                   (unsigned)(kJoinTimeoutMs / 1000), linkName(link), unseen,
+                   SHOW_WIFI_SSID);
+            return PICO_ERROR_TIMEOUT;
+        }
+        cyw43_arch_poll();
+        cyw43_arch_wait_for_work_until(make_timeout_time_ms(50));
+    }
+}
+
 static bool wifiConnect() {
     //
     // The password's length (never the password) shows whether it made it
     // through the build intact.
     printf("Time: joining WiFi %s (password %u characters)\n", SHOW_WIFI_SSID,
            (unsigned)strlen(SHOW_WIFI_PASSWORD));
-    int r = cyw43_arch_wifi_connect_timeout_ms(
-        SHOW_WIFI_SSID, SHOW_WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, kJoinTimeoutMs);
+    int r = join(CYW43_AUTH_WPA2_AES_PSK);
     if (r == PICO_ERROR_BADAUTH) {
         //
         // A router in WPA2/WPA3 mode can turn down a WPA2-only join.
         printf("Time: WPA2 join turned down (%d); trying WPA2/WPA3\n", r);
-        r = cyw43_arch_wifi_connect_timeout_ms(SHOW_WIFI_SSID,
-                                               SHOW_WIFI_PASSWORD,
-                                               CYW43_AUTH_WPA3_WPA2_AES_PSK,
-                                               kJoinTimeoutMs);
+        r = join(CYW43_AUTH_WPA3_WPA2_AES_PSK);
     }
     if (r != 0) {
-        //
-        // A timeout can mean the router never let us on, or that it did but
-        // its DHCP server never gave us an address (a full address pool, say).
-        // The link status tells those apart.
-        int link = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA);
-        const char* why = link == CYW43_LINK_NOIP ? "joined, but DHCP gave no IP address"
-                          : link == CYW43_LINK_JOIN ? "still joining"
-                          : link == CYW43_LINK_NONET ? "network not found"
-                          : link == CYW43_LINK_BADAUTH ? "password turned down"
-                          : link == CYW43_LINK_FAIL ? "join failed"
-                                                    : "not joined";
-        printf("Time: couldn't join WiFi (%d: %s); trying again in a minute\n",
-               r, why);
+        printf("Time: couldn't join WiFi (%d); trying again in a minute\n", r);
         return false;
     }
+    //
+    // Power saving makes the radio slow to answer, which spoils NTP's round
+    // trip times. Turned off once we're on, not before: the uber test, which
+    // joins this network in 10 s, leaves it alone while it joins.
+    cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
     printf("Time: on WiFi\n");
     return true;
 }
@@ -479,10 +531,6 @@ static bool radioStart() {
     for (int i = 0; i < 3; i++) {
         if (cyw43_arch_init() == 0) {
             cyw43_arch_enable_sta_mode();
-            //
-            // Power saving makes the radio slow to answer, which spoils NTP's
-            // round trip times.
-            cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
 #if SHOW_OTA
             //
             // The name goes out with DHCP too, so the router's client list
