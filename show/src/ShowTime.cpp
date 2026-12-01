@@ -430,6 +430,11 @@ static bool wifiUp() {
            CYW43_LINK_UP;
 }
 
+//
+// The home network takes a processor board about 10 s to let on (the show
+// router about 3), and 20 s wasn't always enough; the uber test's 30 s is.
+static constexpr uint32_t kJoinTimeoutMs = 30000;
+
 static bool wifiConnect() {
     //
     // The password's length (never the password) shows whether it made it
@@ -437,7 +442,7 @@ static bool wifiConnect() {
     printf("Time: joining WiFi %s (password %u characters)\n", SHOW_WIFI_SSID,
            (unsigned)strlen(SHOW_WIFI_PASSWORD));
     int r = cyw43_arch_wifi_connect_timeout_ms(
-        SHOW_WIFI_SSID, SHOW_WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, 20000);
+        SHOW_WIFI_SSID, SHOW_WIFI_PASSWORD, CYW43_AUTH_WPA2_AES_PSK, kJoinTimeoutMs);
     if (r == PICO_ERROR_BADAUTH) {
         //
         // A router in WPA2/WPA3 mode can turn down a WPA2-only join.
@@ -445,7 +450,7 @@ static bool wifiConnect() {
         r = cyw43_arch_wifi_connect_timeout_ms(SHOW_WIFI_SSID,
                                                SHOW_WIFI_PASSWORD,
                                                CYW43_AUTH_WPA3_WPA2_AES_PSK,
-                                               20000);
+                                               kJoinTimeoutMs);
     }
     if (r != 0) {
         //
