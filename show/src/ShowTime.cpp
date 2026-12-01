@@ -725,6 +725,17 @@ static void otaPoll(bool wifiIsUp) {
         to_ms_since_boot(get_absolute_time()) - otaServer->updateReadyAtMs() >
             500) {
         printf(">>> OTA: new image written and checked, rebooting into it\n");
+        //
+        // Say goodbye to the access point before the radio goes dark. The
+        // new image joins again within seconds, and if the AP still holds
+        // this board's old session it can let the new one join and take an
+        // address and then pass it no traffic.
+        cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
+        uint64_t until = time_us_64() + 300000;
+        while (time_us_64() < until) {
+            cyw43_arch_poll();
+            sleep_ms(1);
+        }
         sleep_ms(100);  // Let the USB serial drain.
         cyw43_arch_deinit();
         watchdog_hw->scratch[0] = kPushedMagic;
