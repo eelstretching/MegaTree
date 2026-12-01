@@ -773,15 +773,29 @@ static bool checkedCommit() {
     if (!ota::bootState().trial) {
         return true;
     }
+    //
+    // flash_safe_execute's steps, one at a time, with PRIMASK after each.
+    // (Its own restore was seen handing back PRIMASK = 1.)
     CheckedBuy b = {-1, 9, 9};
-    uint32_t pmBefore = primask();
-    int rc = flash_safe_execute(doCheckedBuy, &b, 1000);
-    uint32_t pmAfter = primask();
-    tlog("OTA: buy rc %d/%d; primask before %lu, in %lu, after rom %lu, "
-         "after %lu\n",
-         rc, b.rc, (unsigned long)pmBefore, (unsigned long)b.pmIn,
-         (unsigned long)b.pmOut, (unsigned long)pmAfter);
-    return rc == PICO_OK && b.rc == 0 && !ota::bootState().trial;
+    uint32_t pm0 = primask();
+    if (!multicore_lockout_start_timeout_us(1000000)) {
+        tlog("OTA: couldn't pause core 0 for the buy\n");
+        return false;
+    }
+    uint32_t pm1 = primask();
+    uint32_t saved = save_and_disable_interrupts();
+    doCheckedBuy(&b);
+    restore_interrupts_from_disabled(saved);
+    uint32_t pm2 = primask();
+    bool ended = multicore_lockout_end_timeout_us(1000000);
+    uint32_t pm3 = primask();
+    tlog("OTA: buy rc %d, ended %d; primask before %lu, after pausing core 0 "
+         "%lu (saved %lu), in %lu, after rom %lu, after restore %lu, after "
+         "resuming core 0 %lu\n",
+         b.rc, ended, (unsigned long)pm0, (unsigned long)pm1,
+         (unsigned long)saved, (unsigned long)b.pmIn, (unsigned long)b.pmOut,
+         (unsigned long)pm2, (unsigned long)pm3);
+    return b.rc == 0 && !ota::bootState().trial;
 }
 
 static void otaCommit() {
