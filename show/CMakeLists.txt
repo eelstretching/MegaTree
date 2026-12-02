@@ -137,7 +137,8 @@ target_link_libraries(ShowBands PUBLIC Show PicoLEDs)
 target_compile_options(ShowBands PRIVATE -Wall -Wextra)
 
 add_library(ShowTreeAnimator src/ShowTreeAnimator.cpp src/TreeGreetings.cpp
-            src/SweepingBands.cpp src/Menorah.cpp src/SantaFlight.cpp)
+            src/SweepingBands.cpp src/Menorah.cpp src/SantaFlight.cpp
+            src/CitgoScene.cpp)
 target_link_libraries(ShowTreeAnimator PUBLIC Show ShowBands PicoLEDs Topper)
 target_compile_options(ShowTreeAnimator PRIVATE -Wall -Wextra)
 

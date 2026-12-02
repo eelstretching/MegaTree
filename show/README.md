@@ -15,12 +15,14 @@ minutes into a loop, at the end of Hearth.
 | Starts (min into the loop) | Scene | Length | MegaTree | Topper | Arches | Mini tree |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | Hearth | 6 min | Starlight | TopperStarlight | ArchFire | TwinkleFox |
-| 6 | Classic | 4 min | ClassicLights multicolor slo-glo | slow RingChase | ArchGlow, warm white | ClassicLights multicolor twinkle |
-| 10 | Swirl | 4 min | SweepingBands: red and white, then red and green | red, green and white Pinwheel | ArchBands, same colors | SweepingBands |
-| 14 | Icicles | 3 min | Icicles | white ColorWipe | FillWipe, white and ice blue | Icicles |
-| 17 | Leap | 2 min | red and green spirals | Pinwheel | Leap, arch 1 to 6 across both controllers | red and green RotatingColumns |
-| 19 | Candy cane | 3 min | red and white Marquees | Peppermint | ArchRise, red and white | red and white Marquees |
-| 22 | Greetings | 2 min | TreeGreetings | gold PointChase | ArchGlow, red and green | red and green TwinkleFox |
+| 6 | Classic | 3 min | ClassicLights multicolor slo-glo | slow RingChase | ArchGlow, warm white | ClassicLights multicolor twinkle |
+| 9 | Swirl | 4 min | SweepingBands: red and white, then red and green | red, green and white Pinwheel | ArchBands, same colors | SweepingBands |
+| 13 | Icicles | 3 min | Icicles | white ColorWipe | FillWipe, white and ice blue | Icicles |
+| 16 | Leap | 1 min | red and green spirals | Pinwheel | Leap, arch 1 to 6 across both controllers | red and green RotatingColumns |
+| 17 | Leap2 | 1 min | RotatingRows then RotatingColumns | Pinwheel | Leap | red and green RotatingRows |
+| 18 | Candy cane | 2 min | red and white Marquees | Peppermint | ArchRise, red and white | red and white Marquees |
+| 20 | Greetings | 2 min | TreeGreetings | gold PointChase | ArchGlow, red and green | red and green TwinkleFox |
+| 22 | Citgo | 2 min | Boston's Citgo sign on green with twinkles (CitgoScene) | red, white and blue Pinwheel | ArchGlow, green | warm twinkles on green |
 
 Swirl's colors are in `include/SwirlColors.h`, shared by every prop: any
 number of color sets, each two or more colors that the bands take in turn
@@ -34,6 +36,14 @@ Greetings: a gold stand with the shamash raised in the middle and that night's
 candles, right most first as seen from the street. The shamash lights first,
 then the night's candles one by one, then the flames just flicker. The other
 props keep their Greetings.
+
+Citgo is a Boston nod: the Citgo sign over Kenmore Square (the one you see
+over the Green Monster) on the middle of the MegaTree, a white panel with the
+red neon triangle over blue CITGO letters, on green with warm white, gold and
+red twinkles all round it. Like the real neon, the solid middle of the
+triangle strikes first with a stutter, then the outline, then both hold and go
+dark together and start again, every 13 s. The layout and colors are in
+`include/CitgoSign.h`.
 
 Every scene fades in from black and out to black over 0.75 s, which hides
 small differences between the props' clocks. Effects that go by the clock
@@ -61,7 +71,8 @@ with no editing. It's `kReel` in `include/ShowSchedule.h`:
 | 1:39 | Candy cane | 12 s |
 | 1:51 | Greetings (MERRY CHRISTMAS) | 20 s |
 | 2:11 | the menorah, tonight's candles or all 8 | 18 s |
-| 2:29 | black, then round again | 3 s |
+| 2:29 | Citgo | 20 s |
+| 2:49 | black, then round again | 3 s |
 
 ```sh
 show/reel.py --in 90       # every prop, from the first whole minute at least 90 s away
@@ -141,11 +152,12 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | --- | --- |
 | `S` | Status: local time, scene, fade level, where the time came from, the last NTP and RTC corrections |
 | `A` | Run all the time, ignoring show hours, for daytime testing. Still in step with the other props. |
-| `G n` | Jump to scene n (1-7) now. Puts this prop out of step until `N`. |
+| `G n` | Jump to scene n (1-9) now. Puts this prop out of step until `N`. |
 | `N` | Back to normal |
 | `T` | Ask for NTP now |
 | `M` | MegaTree only: show the menorah now, with tonight's candles (all 8 if it isn't Hanukkah). Out of step until `N`. |
 | `M n` | The same with n candles (1-8). Until `N`, every Hanukkah scene lights n, so `A` then `M 3` shows night 3 each time round. |
+| `C` | The Citgo scene now (any prop). Out of step until `N`. |
 | `V` | The showcase reel on this prop alone, from the next whole minute (`show/reel.py` does every prop at once). `N` stops it. |
 | `F` | MegaTree only: Santa's sleigh and reindeer fly across the tree now, over Hearth. Out of step until `N`. In the show they fly over Hearth at 1:00, 3:00 and 5:00 (`SANTA_FIRST_S`, `SANTA_EVERY_S` in ShowTree.cpp). |
 
@@ -177,4 +189,11 @@ preview:
 ```sh
 c++ -std=c++17 -Wall -Wextra -Ishow/include show/test/preview_santa.cpp -o /tmp/preview_santa
 /tmp/preview_santa ascii 12000000   # 12 s into a flight, as the street sees it
+```
+
+So does the Citgo sign (`R` lit neon, `r` dark, `B` the letters):
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Ishow/include show/test/preview_citgo.cpp -o /tmp/preview_citgo
+/tmp/preview_citgo ascii 5000000    # 5 s in, everything lit
 ```

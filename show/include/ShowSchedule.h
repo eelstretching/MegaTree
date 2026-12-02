@@ -33,6 +33,7 @@ enum SceneId : uint8_t {
     LEAP2,
     CANDY_CANE,
     GREETINGS,
+    CITGO,
     NUM_SCENES,
 };
 
@@ -45,13 +46,14 @@ struct Scene {
 /// @brief The scenes and how long each runs, in playing order.
 constexpr Scene kScenes[NUM_SCENES] = {
     {HEARTH, "Hearth", 6 * 60},
-    {CLASSIC, "Classic", 4 * 60},
+    {CLASSIC, "Classic", 3 * 60},
     {SWIRL, "Swirl", 4 * 60},
     {ICICLES, "Icicles", 3 * 60},
     {LEAP, "Leap", 2 * 30},
     {LEAP2, "Leap2", 2 * 30},
-    {CANDY_CANE, "Candy cane", 3 * 60},
+    {CANDY_CANE, "Candy cane", 2 * 60},
     {GREETINGS, "Greetings", 2 * 60},
+    {CITGO, "Citgo", 2 * 60},
 };
 
 constexpr uint32_t loopSeconds() {
@@ -134,7 +136,8 @@ struct ReelScene {
 
 /// @brief The reel, in playing order. Hearth is long enough for Santa's 24 s
 /// flight; Greetings for MERRY CHRISTMAS to scroll in; the menorah for all 8
-/// candles to light (one every 1.5 s) and glow a while.
+/// candles to light (one every 1.5 s) and glow a while; Citgo for the neon
+/// to light up, hold and go dark once (13 s) and start again.
 constexpr ReelScene kReel[] = {
     {HEARTH, 30, REEL_SANTA},
     {CLASSIC, 12, 0},
@@ -145,6 +148,7 @@ constexpr ReelScene kReel[] = {
     {CANDY_CANE, 12, 0},
     {GREETINGS, 20, 0},
     {GREETINGS, 18, REEL_MENORAH},
+    {CITGO, 20, 0},
 };
 constexpr int kReelScenes = sizeof(kReel) / sizeof(kReel[0]);
 

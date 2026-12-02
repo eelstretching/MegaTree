@@ -26,6 +26,7 @@
 ///         Until N, every Hanukkah scene lights n candles.
 ///   F     (Props with Santa: the MegaTree.) Santa and his reindeer fly
 ///         across now, in Santa's scene (out of step until N).
+///   C     Go to the Citgo scene now, like G with its number.
 ///   V     The showcase reel (kReel) on this prop alone, from the next whole
 ///         minute. show/reel.py starts it on every prop at once, over WiFi.
 ///         N stops it; it stops itself after 30 minutes.
