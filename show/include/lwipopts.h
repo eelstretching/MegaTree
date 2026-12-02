@@ -49,8 +49,8 @@
 #define LWIP_NETIF_EXT_STATUS_CALLBACK 1
 #define MDNS_RESP_USENETIF_EXTCALLBACK 1
 #define MEMP_NUM_SYS_TIMEOUT (LWIP_NUM_SYS_TIMEOUT_INTERNAL + 8)
-// NTP, DNS and mDNS each want a UDP pcb.
-#define MEMP_NUM_UDP_PCB 5
+// NTP, DNS, mDNS and the reel cues (show/reel.py) each want a UDP pcb.
+#define MEMP_NUM_UDP_PCB 6
 
 #ifndef NDEBUG
 #define LWIP_DEBUG 1

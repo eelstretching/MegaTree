@@ -54,12 +54,21 @@ bool ShowTreeAnimator::step() {
         }
         current = scenes[pos.scene];
         if (menorah != nullptr && pos.scene == GREETINGS) {
+            //
+            // In the show, Hanukkah's nights have the menorah in Greetings'
+            // place. The reel has both, one after the other: the greetings,
+            // then the menorah with tonight's candles (or all 8).
             int night = director.hanukkahNight();
+            if (director.inReel()) {
+                night = (pos.reelFlags & REEL_MENORAH) ? (night > 0 ? night : 8)
+                                                       : 0;
+            }
             if (night > 0) {
                 menorah->setNight(night);
                 current = menorah;
             }
         }
+        reelSantaDue = santa != nullptr && (pos.reelFlags & REEL_SANTA);
         canvas->clear();
         if (current != nullptr) {
             //
@@ -77,6 +86,11 @@ bool ShowTreeAnimator::step() {
         }
     }
     if (santa != nullptr && director.takeSantaRequest()) {
+        santa->flyNow();
+    }
+    if (reelSantaDue && director.on() &&
+        director.position().usIntoScene >= kReelSantaUs) {
+        reelSantaDue = false;
         santa->flyNow();
     }
     if (!director.on()) {

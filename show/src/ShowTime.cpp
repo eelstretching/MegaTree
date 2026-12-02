@@ -2,6 +2,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ShowLog.h"
@@ -179,6 +180,24 @@ TimeStatus TimeService::status() {
 }
 
 void TimeService::requestNtp() { ntpWanted = true; }
+
+//
+// The showcase reel's cue from show/reel.py. Core 1 sets it (under the
+// lock) when one arrives; core 0 takes it. reelCueSeq only moves when the cue
+// changes, so the repeats reel.py sends (in case one goes astray) don't
+// start the reel over.
+static int64_t reelCueUs = 0;
+static uint32_t reelCueSeq = 0;
+
+bool TimeService::takeReelCue(int64_t& startUs) {
+    static uint32_t taken = 0;
+    critical_section_enter_blocking(&lock);
+    bool fresh = reelCueSeq != taken;
+    taken = reelCueSeq;
+    startUs = reelCueUs;
+    critical_section_exit(&lock);
+    return fresh;
+}
 
 /// @brief Changes the shared status under the lock.
 template <typename F>
@@ -603,6 +622,81 @@ static bool wifiConnect() {
     return true;
 }
 
+//
+// show/reel.py starts and stops the showcase reel on every prop at once with
+// one small UDP message each: "REEL <start, ms since 1970 UTC>" or "REEL
+// OFF". The prop answers with its name, what it took, and its own clock, so
+// reel.py can show that they all agree on the time.
+static constexpr uint16_t kCuePort = 4243;
+static udp_pcb* cuePcb = nullptr;
+
+static void setReelCue(int64_t startUs) {
+    critical_section_enter_blocking(&lock);
+    if (reelCueUs != startUs) {
+        reelCueUs = startUs;
+        reelCueSeq++;
+    }
+    critical_section_exit(&lock);
+}
+
+static void cueReceived(void*, udp_pcb* pcb, pbuf* p, const ip_addr_t* addr,
+                        u16_t port) {
+    char msg[40];
+    u16_t n = pbuf_copy_partial(p, msg, sizeof msg - 1, 0);
+    msg[n] = 0;
+    pbuf_free(p);
+    const char* name = TimeService::hostName()[0] ? TimeService::hostName()
+                                                  : "prop";
+    TimeStatus st = TimeService::status();
+    long long clockMs =
+        st.source == TimeSource::NONE
+            ? 0
+            : (long long)(((int64_t)time_us_64() + st.offsetUs) / 1000);
+    char reply[96];
+    if (strncmp(msg, "REEL OFF", 8) == 0) {
+        setReelCue(0);
+        snprintf(reply, sizeof reply, "OK %s off clock %lld", name, clockMs);
+    } else if (strncmp(msg, "REEL ", 5) == 0) {
+        char* end;
+        long long ms = strtoll(msg + 5, &end, 10);
+        if (ms <= 0 || end == msg + 5) {
+            snprintf(reply, sizeof reply, "BAD %s %s", name, msg);
+        } else {
+            setReelCue((int64_t)ms * 1000);
+            snprintf(reply, sizeof reply, "OK %s reel %lld clock %lld", name,
+                     ms, clockMs);
+        }
+    } else {
+        snprintf(reply, sizeof reply, "BAD %s", name);
+    }
+    u16_t len = (u16_t)strlen(reply);
+    pbuf* r = pbuf_alloc(PBUF_TRANSPORT, len, PBUF_RAM);
+    if (r != nullptr) {
+        memcpy(r->payload, reply, len);
+        udp_sendto(pcb, r, addr, port);
+        pbuf_free(r);
+    }
+}
+
+/// @brief Starts listening for reel cues (once; it lasts across re-joins).
+static void cueStart() {
+    if (cuePcb != nullptr) {
+        return;
+    }
+    cuePcb = udp_new_ip_type(IPADDR_TYPE_ANY);
+    if (cuePcb == nullptr) {
+        tlog("Reel: no UDP pcb for cues\n");
+        return;
+    }
+    if (udp_bind(cuePcb, IP_ANY_TYPE, kCuePort) != ERR_OK) {
+        tlog("Reel: can't listen on UDP %u\n", (unsigned)kCuePort);
+        udp_remove(cuePcb);
+        cuePcb = nullptr;
+        return;
+    }
+    udp_recv(cuePcb, cueReceived, nullptr);
+}
+
 /// @brief Called once each time the WiFi comes up, however long it took.
 static void wifiCameUp() {
     //
@@ -611,6 +705,7 @@ static void wifiCameUp() {
     // joins this network in 10 s, leaves it alone while it joins.
     cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
     tlog("Time: on WiFi\n");
+    cueStart();
 }
 
 //

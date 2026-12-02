@@ -26,6 +26,9 @@
 ///         Until N, every Hanukkah scene lights n candles.
 ///   F     (Props with Santa: the MegaTree.) Santa and his reindeer fly
 ///         across now, in Santa's scene (out of step until N).
+///   V     The showcase reel (kReel) on this prop alone, from the next whole
+///         minute. show/reel.py starts it on every prop at once, over WiFi.
+///         N stops it; it stops itself after 30 minutes.
 namespace show {
 
 class ShowDirector {
@@ -48,6 +51,19 @@ class ShowDirector {
     int64_t santaEveryUs = 0;
     int64_t santaFlightUs = 0;
     bool santaAsked = false;
+
+    // The showcase reel: on, when it starts (show time, UTC), and when it
+    // switches itself off.
+    bool reel = false;
+    int64_t reelStartUs = 0;
+    int64_t reelEndUs = 0;
+    // This frame's position came from the reel (it has started).
+    bool reelPlaying = false;
+
+    void startReel(int64_t startUs, const char* from);
+    void stopReel(const char* why);
+    void printLocal(int64_t unixUs);
+    void formatLocal(int64_t unixUs, char* buf, int size);
 
     char line[32];
     int lineLen = 0;
@@ -76,6 +92,9 @@ class ShowDirector {
     bool update(uint64_t frameUs);
 
     const Position& position() { return pos; }
+
+    /// @brief Whether the showcase reel is playing now.
+    bool inReel() { return reelPlaying; }
 
     /// @brief Whether the lights should be on (showing something) at all.
     bool on() { return pos.on; }

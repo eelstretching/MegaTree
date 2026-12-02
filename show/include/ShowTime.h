@@ -90,6 +90,13 @@ class TimeService {
     /// well as the WiFi and update server being up.
     static void noteFrame();
 
+    /// @brief Whether show/reel.py has sent a new showcase reel cue (over
+    /// WiFi, UDP port 4243) since the last call. Core 0 calls it once a
+    /// frame (ShowDirector::update does).
+    /// @param startUs set to when the reel starts, in microseconds since 1970
+    /// (UTC), or 0 for "reel off"
+    static bool takeReelCue(int64_t& startUs);
+
     /// @brief The name the prop answers to on the network (name.local), or
     /// "" in builds without OTA.
     static const char* hostName();

@@ -37,7 +37,8 @@ Position locate(int64_t unixUs, const ShowHours& hours, bool alwaysOn) {
         }
         sceneOffsetUs += len;
     }
-    int64_t sceneLenUs = (int64_t)kScenes[pos.scene].seconds * kUsPerSecond;
+    pos.seconds = kScenes[pos.scene].seconds;
+    int64_t sceneLenUs = (int64_t)pos.seconds * kUsPerSecond;
     pos.usIntoScene = loopUs - sceneOffsetUs;
     pos.sceneStartUs = unixUs - pos.usIntoScene;
     pos.level = minLevel(fadeLevel(pos.usIntoScene),
@@ -63,6 +64,47 @@ Position locate(int64_t unixUs, const ShowHours& hours, bool alwaysOn) {
     pos.level = minLevel(pos.level, fadeLevel(intoShowUs));
     pos.level = minLevel(pos.level, fadeLevel(showLenUs - intoShowUs));
     return pos;
+}
+
+Position locateReel(int64_t unixUs, int64_t startUs) {
+    Position pos = {};
+    pos.scene = kReel[0].id;
+    pos.sceneStartUs = startUs;
+    if (unixUs < startUs) {
+        return pos;
+    }
+    int64_t t = (unixUs - startUs) % ((int64_t)kReelSeconds * kUsPerSecond);
+    int64_t offset = 0;
+    for (const ReelScene& sc : kReel) {
+        int64_t len = (int64_t)sc.seconds * kUsPerSecond;
+        if (t < offset + len) {
+            pos.on = true;
+            pos.scene = sc.id;
+            pos.reelFlags = sc.flags;
+            pos.seconds = sc.seconds;
+            pos.usIntoScene = t - offset;
+            pos.sceneStartUs = unixUs - pos.usIntoScene;
+            pos.level = minLevel(fadeLevel(pos.usIntoScene),
+                                 fadeLevel(len - pos.usIntoScene));
+            return pos;
+        }
+        offset += len;
+    }
+    //
+    // The black between one time round and the next.
+    pos.scene = kReel[kReelScenes - 1].id;
+    pos.seconds = kReelGapSeconds;
+    pos.usIntoScene = t - offset;
+    pos.sceneStartUs = unixUs - pos.usIntoScene;
+    return pos;
+}
+
+int reelRound(int64_t unixUs, int64_t startUs) {
+    if (unixUs < startUs) {
+        return 0;
+    }
+    return (int)((unixUs - startUs) / ((int64_t)kReelSeconds * kUsPerSecond)) +
+           1;
 }
 
 //
