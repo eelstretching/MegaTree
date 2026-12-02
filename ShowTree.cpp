@@ -26,6 +26,8 @@
 #include "Pinwheel.h"
 #include "PointChase.h"
 #include "RingChase.h"
+#include "RotatingColumns.h"
+#include "RotatingRows.h"
 #include "SantaFlight.h"
 #include "ColorWipe.h"
 #include "ShowDirector.h"
@@ -35,6 +37,7 @@
 #include "Starlight.h"
 #include "Strip.h"
 #include "SweepingBands.h"
+#include "TakeTurns.h"
 #include "SwirlColors.h"
 #include "Topper.h"
 #include "TreeGreetings.h"
@@ -168,6 +171,18 @@ int main() {
     tree.set(LEAP, &spirals);
 
     //
+    // Leap2: red, green, white and gold stripes. First 30 s of stripes two
+    // strands wide turning round the tree (each color 4 times across the 32
+    // strands), then 30 s of bands 10 pixels deep running up it.
+    uint8_t leap2Colors[] = {0, 1, 3, 4};
+    RotatingRows leap2Rows(&canvas, &xmasColors, 4, leap2Colors, 2);
+    leap2Rows.setFPS(8);
+    RotatingColumns leap2Bands(&canvas, &xmasColors, 4, leap2Colors, 10);
+    leap2Bands.setFPS(20);
+    TakeTurns leap2(&canvas, &leap2Rows, &leap2Bands, 30);
+    tree.set(LEAP2, &leap2);
+
+    //
     // Candy cane: a slow red and white marquee, one per strand, each 2
     // pixels further up than the one to its left, so the stripes climb
     // 64 pixels across the tree.
@@ -233,6 +248,7 @@ int main() {
     uint8_t pinwheelColors[] = {0, 1, 3, 4};
     Pinwheel pinwheel(&topper, &xmasColors, 4, pinwheelColors, 5, 0, 2);
     star.set(LEAP, &pinwheel);
+    star.set(LEAP2, &pinwheel);
     Pinwheel peppermint(&topper, &xmasColors, 2, rwColors, 10, 96, -2);
     star.set(CANDY_CANE, &peppermint);
     PointChase goldChase(&topper, &xmasColors, 1, goldColors, 10);

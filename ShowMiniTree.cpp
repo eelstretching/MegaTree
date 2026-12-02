@@ -197,6 +197,7 @@ int main() {
     uint8_t pinwheelColors[] = {0, 1, 3, 4};
     Pinwheel pinwheel(&topper, &xmasColors, 4, pinwheelColors, 5, 0, 2);
     star.set(LEAP, &pinwheel);
+    star.set(LEAP2, &pinwheel);
     Pinwheel peppermint(&topper, &xmasColors, 2, rwColors, 10, 96, -2);
     star.set(CANDY_CANE, &peppermint);
     PointChase goldChase(&topper, &xmasColors, 1, goldColors, 10);
