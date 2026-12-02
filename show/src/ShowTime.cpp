@@ -527,6 +527,8 @@ static const char* linkName(int link) {
     }
 }
 
+static void trialJoined();
+
 /// @brief One join, like cyw43_arch_wifi_connect_timeout_ms, but saying how
 /// far it gets and when, and counting the scans that didn't see the network
 /// (the SDK's version quietly starts those over, so a network the radio
@@ -555,6 +557,9 @@ static int join(uint32_t auth) {
         if (link != last && link != CYW43_LINK_JOIN) {
             tlog("Time: WiFi %s after %.1f s\n", linkName(link),
                    (time_us_64() - start) / 1e6);
+        }
+        if (link == CYW43_LINK_NOIP && last != CYW43_LINK_NOIP) {
+            trialJoined();
         }
         last = link;
         if (link == CYW43_LINK_UP) {
@@ -930,6 +935,24 @@ static void otaPoll(bool wifiIsUp) {
 }
 
 #endif  // SHOW_OTA
+
+#if SHOW_WIFI
+/// @brief Called when a join gets as far as DHCP. A pushed trial has only
+/// the bootrom's 16.7 s to get on WiFi and commit, and a router that's slow
+/// with DHCP (13.7 s at arches2) would roll it back. Joining the network is
+/// real progress, so give the trial a fresh 16.7 s, once per boot: a trial
+/// that then never gets an address still rolls back.
+static void trialJoined() {
+#if SHOW_OTA
+    static bool extended = false;
+    if (otaPushed && !otaCommitted && !extended) {
+        extended = true;
+        watchdog_hw->load = 0xffffff;
+        tlog("OTA: trial joined WiFi; fresh 16.7 s for DHCP and the commit\n");
+    }
+#endif
+}
+#endif  // SHOW_WIFI
 
 static bool trialPending() {
 #if SHOW_OTA
