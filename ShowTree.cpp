@@ -142,9 +142,12 @@ int main() {
     // Swirl: broad bands that wind up the tree and slowly turn, red and
     // white, then red and green (show/include/SwirlColors.h). Two of each
     // color across the strands, each sweeping 1.6 bands round from the
-    // bottom to the top, one band width every 4 seconds.
+    // bottom to the top, one band width every 2 seconds (4 was too slow to
+    // see turning from the street, Steve 2026-12-01).
     SwirlColors swirlColors;
-    SweepingBands swirl(&canvas, &swirlColors, SweepingBands::Shape());
+    SweepingBands::Shape swirlShape;
+    swirlShape.secondsPerBand = 2;
+    SweepingBands swirl(&canvas, &swirlColors, swirlShape);
     tree.set(SWIRL, &swirl);
 
     //
