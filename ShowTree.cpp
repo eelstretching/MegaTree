@@ -29,6 +29,7 @@
 #include "RotatingColumns.h"
 #include "RotatingRows.h"
 #include "SantaFlight.h"
+#include "Sprinkle.h"
 #include "ColorWipe.h"
 #include "ShowDirector.h"
 #include "ShowTime.h"
@@ -58,6 +59,10 @@ using namespace show;
 #define CANVAS_WIDTH STRIP_LEN
 #define BRIGHTNESS 32
 #define FPS 40
+// Hearth's purple glints: how many start a second across the tree, against
+// Starlight's 30 warm white ones, so a handful are showing at any moment.
+#define HEARTH_PURPLE_PER_S 4
+#define HEARTH_PURPLE RGB(150, 0, 255)
 
 // The topper is on its own output: GPIO35, on J2 (pin 2) on the v1
 // processor board, through a spare output board. Set SHOW_TOPPER to 0 to run
@@ -121,13 +126,16 @@ int main() {
     ShowTreeAnimator tree(&canvas, director, BRIGHTNESS, FPS);
 
     //
-    // Hearth: the calm gold glow with warm white glints, and Santa.
+    // Hearth: the calm gold glow with warm white glints, a few purple ones
+    // (Lisa's favorite color, Jacob's idea), and Santa.
     Starlight starlight(&canvas);
+    Sprinkle hearth(&canvas, &starlight, HEARTH_PURPLE,
+                    HEARTH_PURPLE_PER_S);
     //
     // Now and then the glow dims and Santa's sleigh, with Rudolph and Dasher,
     // flies across it from right to left, climbing as it goes, with gold
     // sparkles trailing behind (show/include/SantaTeam.h). F sends him now.
-    SantaFlight santaOverHearth(&canvas, &starlight,
+    SantaFlight santaOverHearth(&canvas, &hearth,
                                 SANTA_FIRST_S * kUsPerSecond,
                                 SANTA_EVERY_S * kUsPerSecond);
     tree.setSanta(HEARTH, &santaOverHearth);

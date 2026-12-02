@@ -34,6 +34,7 @@
 #include "ShowDirector.h"
 #include "ShowTime.h"
 #include "ShowTreeAnimator.h"
+#include "Sprinkle.h"
 #include "Strip.h"
 #include "SweepingBands.h"
 #include "SwirlColors.h"
@@ -116,9 +117,11 @@ int main() {
     ShowTreeAnimator tree(&canvas, director, BRIGHTNESS, FPS);
 
     //
-    // Hearth: gentle multicolor twinkles.
+    // Hearth: gentle multicolor twinkles, with a few extra purple ones (Lisa's
+    // favorite color, Jacob's idea, 2026-12-02).
     TwinkleFox twinkle(&canvas, 3, 5);
-    tree.set(HEARTH, &twinkle);
+    Sprinkle hearth(&canvas, &twinkle, RGB(150, 0, 255), 2);
+    tree.set(HEARTH, &hearth);
 
     //
     // Classic: old-fashioned multicolor bulbs, now and then one twinkling.
