@@ -120,7 +120,7 @@ int main() {
     // Hearth: gentle multicolor twinkles, with a few extra purple ones (Lisa's
     // favorite color, Jacob's idea, 2026-12-02).
     TwinkleFox twinkle(&canvas, 3, 5);
-    Sprinkle hearth(&canvas, &twinkle, RGB(150, 0, 255), 2);
+    Sprinkle hearth(&canvas, &twinkle, RGB(150, 0, 255), 5);
     tree.set(HEARTH, &hearth);
 
     //

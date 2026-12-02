@@ -60,8 +60,8 @@ using namespace show;
 #define BRIGHTNESS 32
 #define FPS 40
 // Hearth's purple glints: how many start a second across the tree, against
-// Starlight's 30 warm white ones, so a handful are showing at any moment.
-#define HEARTH_PURPLE_PER_S 4
+// Starlight's 30 warm white ones, so 20-odd are showing at any moment.
+#define HEARTH_PURPLE_PER_S 10
 #define HEARTH_PURPLE RGB(150, 0, 255)
 
 // The topper is on its own output: GPIO35, on J2 (pin 2) on the v1
