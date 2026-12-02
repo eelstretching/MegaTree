@@ -146,6 +146,8 @@ int main() {
     // 6, across both controllers.
     Leap leap(&arches, &xmasColors, 2, rgColors, 12, 60);
     animator.set(LEAP, &leap);
+    // Leap2: the ball leaps along the row again.
+    animator.set(LEAP2, &leap);
 
     //
     // Candy cane: red and white rising from the feet, one arch after
