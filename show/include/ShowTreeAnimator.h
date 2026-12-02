@@ -56,6 +56,8 @@ class ShowTreeAnimator : public Animator {
     ShowTopper* topper = nullptr;
     Menorah* menorah = nullptr;
     SantaFlight* santa = nullptr;
+    // In the reel, Santa takes off a few seconds into this Hearth.
+    bool reelSantaDue = false;
 
    public:
     /// @param canvas the tree

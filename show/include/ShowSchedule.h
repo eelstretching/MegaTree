@@ -104,7 +104,71 @@ struct Position {
     /// @brief How bright to be, out of 255, for the fades: 0 at the very
     /// start and end of each scene and outside show hours.
     uint8_t level;
+    /// @brief In the showcase reel, what else this scene does (ReelFlag);
+    /// 0 in the normal show.
+    uint8_t reelFlags = 0;
+    /// @brief How long this scene runs, in seconds.
+    uint32_t seconds = 0;
 };
+
+/// @brief The showcase reel: every scene, short, one after another, for
+/// filming the whole display in one go. Started on every prop at once with
+/// show/reel.py (or V on one prop's serial), it plays from a start time that
+/// every prop is given, round and round, ignoring the show hours, with a
+/// moment of black between one time round and the next (a place to start
+/// and stop recording).
+enum ReelFlag : uint8_t {
+    /// @brief Santa flies across a few seconds into the scene (Hearth).
+    REEL_SANTA = 1,
+    /// @brief The menorah, with tonight's candles (all 8 if it isn't
+    /// Hanukkah), in place of the scene (Greetings). Without it, Greetings
+    /// shows the greetings even during Hanukkah.
+    REEL_MENORAH = 2,
+};
+
+struct ReelScene {
+    SceneId id;
+    uint32_t seconds;
+    uint8_t flags;
+};
+
+/// @brief The reel, in playing order. Hearth is long enough for Santa's 24 s
+/// flight; Greetings for MERRY CHRISTMAS to scroll in; the menorah for all 8
+/// candles to light (one every 1.5 s) and glow a while.
+constexpr ReelScene kReel[] = {
+    {HEARTH, 30, REEL_SANTA},
+    {CLASSIC, 12, 0},
+    {SWIRL, 15, 0},
+    {ICICLES, 12, 0},
+    {LEAP, 15, 0},
+    {LEAP2, 15, 0},
+    {CANDY_CANE, 12, 0},
+    {GREETINGS, 20, 0},
+    {GREETINGS, 18, REEL_MENORAH},
+};
+constexpr int kReelScenes = sizeof(kReel) / sizeof(kReel[0]);
+
+/// @brief Seconds of black after the last scene, before the reel goes round
+/// again.
+constexpr uint32_t kReelGapSeconds = 3;
+
+/// @brief How far into Hearth Santa takes off in the reel.
+constexpr int64_t kReelSantaUs = 3000000;
+
+constexpr uint32_t reelSeconds() {
+    uint32_t s = kReelGapSeconds;
+    for (const ReelScene& sc : kReel) {
+        s += sc.seconds;
+    }
+    return s;
+}
+
+/// @brief How long one time round the reel takes, including the black.
+constexpr uint32_t kReelSeconds = reelSeconds();
+
+/// @brief The reel switches itself off after this long, so a forgotten one
+/// doesn't take over the show.
+constexpr int64_t kReelMaxUs = 30ll * 60 * 1000000;
 
 /// @brief Floor division and modulo for negative times.
 constexpr int64_t floorMod(int64_t a, int64_t m) {
@@ -119,6 +183,16 @@ constexpr int64_t floorMod(int64_t a, int64_t m) {
 /// testing in the daytime)
 Position locate(int64_t unixUs, const ShowHours& hours = ShowHours(),
                 bool alwaysOn = false);
+
+/// @brief Works out where the showcase reel is.
+/// @param unixUs the time, in microseconds since 1970 (UTC)
+/// @param startUs when the reel started (the same on every prop)
+/// @return on is false before startUs and in the black between times round
+Position locateReel(int64_t unixUs, int64_t startUs);
+
+/// @brief Which time round the reel this is (1 for the first), or 0 before
+/// it starts. For the status line.
+int reelRound(int64_t unixUs, int64_t startUs);
 
 /// @brief Breaks a time into a local date and time of day, for printing.
 void localTime(int64_t unixUs, int32_t utcOffsetMinutes, int& year,

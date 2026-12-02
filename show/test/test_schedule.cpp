@@ -71,7 +71,7 @@ int main() {
         } expect[] = {
             {0, 1, HEARTH},      {5, 59, HEARTH},      {6, 0, CLASSIC},
             {9, 59, CLASSIC},    {10, 0, SWIRL},       {13, 59, SWIRL},
-            {14, 0, ICICLES},    {17, 0, LEAP},        {18, 59, LEAP},
+            {14, 0, ICICLES},    {17, 0, LEAP},        {17, 59, LEAP},       {18, 0, LEAP2},       {18, 59, LEAP2},
             {19, 0, CANDY_CANE}, {22, 0, GREETINGS},   {23, 59, GREETINGS},
             {24, 0, HEARTH},     {48, 30, HEARTH},     {65, 30, LEAP},
         };
@@ -88,7 +88,7 @@ int main() {
         int64_t start = eastern(2026, 12, 1, 19, 35, 0);  // Leap
         CHECK(locate(start).sceneStartUs == start);
         CHECK(locate(start + 12345678).sceneStartUs == start);
-        CHECK(locate(start + 119 * kUsPerSecond).sceneStartUs == start);
+        CHECK(locate(start + 59 * kUsPerSecond).sceneStartUs == start);
         CHECK(locate(start + 12345678).usIntoScene == 12345678);
     }
 
@@ -150,6 +150,37 @@ int main() {
     CHECK(hanukkahNight(eastern(2026, 12, 11, 22, 0, 0), -300) == 8);
     CHECK(hanukkahNight(eastern(2026, 12, 12, 17, 0, 0), -300) == 0);
     CHECK(hanukkahNight(eastern(2026, 12, 25, 17, 0, 0), -300) == 0);
+
+    // The showcase reel.
+    {
+        CHECK(kReelSeconds == 152);
+        int64_t start = eastern(2026, 12, 2, 21, 0, 0);
+        CHECK(!locateReel(start - 1, start).on);
+        CHECK(reelRound(start - 1, start) == 0);
+        Position p = locateReel(start, start);
+        CHECK(p.on && p.scene == HEARTH && p.level == 0);
+        CHECK(p.reelFlags == REEL_SANTA);
+        p = locateReel(start + 10 * kUsPerSecond, start);
+        CHECK(p.on && p.scene == HEARTH && p.level == 255);
+        CHECK(p.sceneStartUs == start);
+        // Classic from 30 s, Swirl from 42 s.
+        p = locateReel(start + 30 * kUsPerSecond, start);
+        CHECK(p.scene == CLASSIC && p.usIntoScene == 0 && p.reelFlags == 0);
+        CHECK(p.sceneStartUs == start + 30 * kUsPerSecond);
+        CHECK(locateReel(start + 42 * kUsPerSecond, start).scene == SWIRL);
+        // Greetings 111-131 s, then the menorah 131-149 s, then black.
+        p = locateReel(start + 120 * kUsPerSecond, start);
+        CHECK(p.scene == GREETINGS && p.reelFlags == 0);
+        p = locateReel(start + 140 * kUsPerSecond, start);
+        CHECK(p.scene == GREETINGS && p.reelFlags == REEL_MENORAH);
+        CHECK(p.sceneStartUs == start + 131 * kUsPerSecond);
+        CHECK(!locateReel(start + 150 * kUsPerSecond, start).on);
+        // Round again.
+        p = locateReel(start + 152 * kUsPerSecond + 5, start);
+        CHECK(p.on && p.scene == HEARTH);
+        CHECK(p.sceneStartUs == start + 152 * kUsPerSecond);
+        CHECK(reelRound(start + 152 * kUsPerSecond, start) == 2);
+    }
 
     if (failures == 0) {
         printf("All schedule tests passed\n");

@@ -44,6 +44,37 @@ and pick up where they should after a reboot.
 To change the show, change `kScenes` (lengths have to add up to a whole
 number of loops a day) and what each program `set()`s for each scene.
 
+## The showcase reel (for filming)
+
+`show/reel.py` puts every prop on the showcase reel at once: every scene, short,
+one after another, so one take from the end of the driveway shows everything
+with no editing. It's `kReel` in `include/ShowSchedule.h`:
+
+| At | Scene | Length |
+| --- | --- | --- |
+| 0:00 | Hearth, with Santa flying over from 0:03 | 30 s |
+| 0:30 | Classic | 12 s |
+| 0:42 | Swirl | 15 s |
+| 0:57 | Icicles | 12 s |
+| 1:09 | Leap | 15 s |
+| 1:24 | Leap2 | 15 s |
+| 1:39 | Candy cane | 12 s |
+| 1:51 | Greetings (MERRY CHRISTMAS) | 20 s |
+| 2:11 | the menorah, tonight's candles or all 8 | 18 s |
+| 2:29 | black, then round again | 3 s |
+
+```sh
+show/reel.py --in 90       # every prop, from the first whole minute at least 90 s away
+show/reel.py --at 21:50    # from 9:50 pm
+show/reel.py off           # back to the show
+```
+
+It sends each prop its start time (UDP port 4243, WiFi builds only), and every
+prop plays the reel by its own NTP clock, so they start together. It prints
+the start time and when each round starts, and each prop's clock against the
+computer's. Start recording in the black before a round. The reel ignores the show hours, and each prop goes back to the
+show by itself after 30 minutes, or on `N`. `V` over serial starts the reel on one prop from the next whole minute.
+
 ## Keeping time
 
 Core 1 does it (`src/ShowTime.cpp`):
@@ -115,6 +146,7 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `T` | Ask for NTP now |
 | `M` | MegaTree only: show the menorah now, with tonight's candles (all 8 if it isn't Hanukkah). Out of step until `N`. |
 | `M n` | The same with n candles (1-8). Until `N`, every Hanukkah scene lights n, so `A` then `M 3` shows night 3 each time round. |
+| `V` | The showcase reel on this prop alone, from the next whole minute (`show/reel.py` does every prop at once). `N` stops it. |
 | `F` | MegaTree only: Santa's sleigh and reindeer fly across the tree now, over Hearth. Out of step until `N`. In the show they fly over Hearth at 1:00, 3:00 and 5:00 (`SANTA_FIRST_S`, `SANTA_EVERY_S` in ShowTree.cpp). |
 
 Each prop also prints a status line at every scene change and once a minute.

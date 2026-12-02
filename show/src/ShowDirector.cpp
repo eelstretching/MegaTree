@@ -10,7 +10,20 @@ namespace show {
 
 bool ShowDirector::update(uint64_t frameUs) {
     TimeService::noteFrame();
-    pos = locate((int64_t)frameUs, hours, alwaysOn);
+    int64_t cue;
+    if (TimeService::takeReelCue(cue)) {
+        if (cue > 0) {
+            startReel(cue, "show/reel.py");
+        } else if (reel) {
+            stopReel("show/reel.py said off");
+        }
+    }
+    if (reel && (int64_t)frameUs >= reelEndUs) {
+        stopReel("30 minutes are up");
+    }
+    reelPlaying = reel && (int64_t)frameUs >= reelStartUs;
+    pos = reelPlaying ? locateReel((int64_t)frameUs, reelStartUs)
+                      : locate((int64_t)frameUs, hours, alwaysOn);
     if (!clock.valid()) {
         //
         // Until we know the time, stay dark rather than guess.
@@ -39,6 +52,39 @@ static void printDuration(int64_t us) {
     printf("%d:%02d", (int)(s / 60), (int)(s % 60));
 }
 
+void ShowDirector::printLocal(int64_t unixUs) {
+    char t[12];
+    formatLocal(unixUs, t, sizeof t);
+    printf("%s", t);
+}
+
+void ShowDirector::formatLocal(int64_t unixUs, char* buf, int size) {
+    int y, mo, d, h, mi, s;
+    localTime(unixUs, hours.utcOffsetMinutes, y, mo, d, h, mi, s);
+    snprintf(buf, size, "%02d:%02d:%02d", h, mi, s);
+}
+
+void ShowDirector::startReel(int64_t startUs, const char* from) {
+    //
+    // The reel goes by the shared clock, so this prop's own G offset has to
+    // go for it to be in step with the others.
+    clock.setTestOffsetUs(0);
+    int64_t now = clock.nowUs();
+    reel = true;
+    reelStartUs = startUs;
+    reelEndUs = (startUs > now ? startUs : now) + kReelMaxUs;
+    char from_[12], until[12];
+    formatLocal(startUs, from_, sizeof from_);
+    formatLocal(reelEndUs, until, sizeof until);
+    showLog("Reel: the showcase reel (%lu s round) from %s (%s), until %s or N",
+            (unsigned long)kReelSeconds, from_, from, until);
+}
+
+void ShowDirector::stopReel(const char* why) {
+    reel = false;
+    showLog("Reel: off (%s); back to the show", why);
+}
+
 void ShowDirector::printStatus() {
     TimeStatus ts = TimeService::status();
     if (ts.source == TimeSource::NONE) {
@@ -50,11 +96,14 @@ void ShowDirector::printStatus() {
     localTime(clock.nowUs(), hours.utcOffsetMinutes, y, mo, d, h, mi, s);
     printf("Show: %04d-%02d-%02d %02d:%02d:%02d local | ", y, mo, d, h, mi, s);
     if (pos.on) {
-        printf("%s ", kScenes[pos.scene].name);
+        printf("%s ", (pos.reelFlags & REEL_MENORAH) ? "Menorah"
+                                                     : kScenes[pos.scene].name);
         printDuration(pos.usIntoScene);
         printf("/");
-        printDuration((int64_t)kScenes[pos.scene].seconds * kUsPerSecond);
+        printDuration((int64_t)pos.seconds * kUsPerSecond);
         printf(" level %d", pos.level);
+    } else if (reelPlaying) {
+        printf("black between reels");
     } else {
         printf("dark (on %02d:%02d to %02d:%02d)", (int)(hours.startMinute / 60),
                (int)(hours.startMinute % 60), (int)(hours.endMinute / 60),
@@ -63,6 +112,13 @@ void ShowDirector::printStatus() {
     if (hasMenorah && hanukkahNight() > 0) {
         printf(" | Hanukkah night %d%s", hanukkahNight(),
                nightOverride > 0 ? " (M)" : "");
+    }
+    if (reelPlaying) {
+        printf(" [REEL, time round %d]", reelRound(clock.nowUs(), reelStartUs));
+    } else if (reel) {
+        printf(" [REEL from ");
+        printLocal(reelStartUs);
+        printf("]");
     }
     if (alwaysOn) {
         printf(" [always on]");
@@ -132,6 +188,10 @@ void ShowDirector::printHelp() {
                "       (out of step until N)\n",
                kScenes[santaScene].name);
     }
+    printf("  V    the showcase reel, every scene short (%lu s round), on\n"
+           "       this prop alone from the next whole minute; show/reel.py\n"
+           "       starts it on every prop at once; N stops it\n",
+           (unsigned long)kReelSeconds);
     printf("  ?    this help\n");
     printf("Show hours: %02d:%02d to %02d:%02d local (UTC%+d), dark otherwise\n",
            (int)(hours.startMinute / 60), (int)(hours.startMinute % 60),
@@ -251,8 +311,23 @@ void ShowDirector::command(const char* cmd) {
             printf("Santa's on his way (out of step with the other props "
                    "until N)\n");
             break;
+        case 'V':
+        case 'v': {
+            //
+            // From the next whole minute that's at least 5 s away, the way
+            // show/reel.py picks a start.
+            int64_t minuteUs = 60 * kUsPerSecond;
+            int64_t now = clock.nowUs() - clock.getTestOffsetUs();
+            int64_t start = (now + 5 * kUsPerSecond + minuteUs - 1) /
+                            minuteUs * minuteUs;
+            startReel(start, "V");
+            break;
+        }
         case 'N':
         case 'n':
+            if (reel) {
+                stopReel("N");
+            }
             clock.setTestOffsetUs(0);
             alwaysOn = false;
             nightOverride = 0;
