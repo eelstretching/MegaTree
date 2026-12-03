@@ -160,6 +160,11 @@ int main() {
     ArchGlow redGreen(&arches, {RGB::Red, RGB::Green});
     animator.set(GREETINGS, &redGreen);
 
+    //
+    // Citgo: a green glow, like the green round the MegaTree's Citgo sign.
+    ArchGlow greenGlow(&arches, {RGB(0, 200, 30)});
+    animator.set(CITGO, &greenGlow);
+
     director.printHelp();
     while (true) {
         animator.step();
