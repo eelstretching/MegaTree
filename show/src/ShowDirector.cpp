@@ -188,6 +188,7 @@ void ShowDirector::printHelp() {
                "       (out of step until N)\n",
                kScenes[santaScene].name);
     }
+    printf("  C    the Citgo scene now (out of step until N)\n");
     printf("  V    the showcase reel, every scene short (%lu s round), on\n"
            "       this prop alone from the next whole minute; show/reel.py\n"
            "       starts it on every prop at once; N stops it\n",
@@ -310,6 +311,12 @@ void ShowDirector::command(const char* cmd) {
             santaAsked = true;
             printf("Santa's on his way (out of step with the other props "
                    "until N)\n");
+            break;
+        case 'C':
+        case 'c':
+            goToScene(CITGO);
+            printf("Going to Citgo (out of step with the other props until "
+                   "N)\n");
             break;
         case 'V':
         case 'v': {

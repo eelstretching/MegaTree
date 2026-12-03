@@ -170,6 +170,19 @@ int main() {
     redGreenTwinkle.addPalette(&redGreen);
     tree.set(GREETINGS, &redGreenTwinkle);
 
+    //
+    // Citgo: warm white, gold and red twinkles on green, like round the
+    // MegaTree's Citgo sign.
+    ArrayColorMap citgoTwinkleColors({
+        RGB(255, 190, 110),  // Warm white
+        RGB(213, 181, 52),   // Gold
+        RGB(230, 20, 10),    // Red
+    });
+    TwinkleFox citgoTwinkles(&canvas, 3, 4);
+    citgoTwinkles.addPalette(&citgoTwinkleColors);
+    citgoTwinkles.setBackground(RGB(0, 90, 15));
+    tree.set(CITGO, &citgoTwinkles);
+
 #if SHOW_TOPPER
     //
     // The star, set up like the MegaTree's topper (ShowTree.cpp). Assumed
@@ -205,6 +218,9 @@ int main() {
     star.set(CANDY_CANE, &peppermint);
     PointChase goldChase(&topper, &xmasColors, 1, goldColors, 10);
     star.set(GREETINGS, &goldChase);
+    uint8_t rwbColors[] = {0, 3, 2};
+    Pinwheel citgoStar(&topper, &xmasColors, 3, rwbColors, 6, 96, -1);
+    star.set(CITGO, &citgoStar);
     tree.setTopper(&star);
 #endif
 

@@ -12,13 +12,14 @@
 //
 // Over USB serial: S status, A run all the time (daytime testing), G n go to
 // scene n, N back to normal, T NTP now, M [n] menorah now (with n candles),
-// F Santa and his reindeer fly across now.
+// F Santa and his reindeer fly across now, C the Citgo sign now.
 #include <stdio.h>
 
 #include <vector>
 
 #include "ArrayColorMap.h"
 #include "Canvas.h"
+#include "CitgoScene.h"
 #include "ClassicLights.h"
 #include "Icicles.h"
 #include "Marquees.h"
@@ -43,6 +44,7 @@
 #include "Topper.h"
 #include "TreeGreetings.h"
 #include "TopperStarlight.h"
+#include "TwinkleFox.h"
 #include "pico/stdlib.h"
 
 using namespace show;
@@ -222,6 +224,23 @@ int main() {
     Menorah menorah(&canvas);
     tree.setMenorah(&menorah);
 
+    //
+    // Citgo, a Boston nod: the Citgo sign over Kenmore Square in the middle
+    // of the tree, the red neon triangle over blue CITGO letters on a white
+    // panel, on green with warm white, gold and red twinkles all round it.
+    // The neon lights up, holds and goes dark like the real sign's
+    // (show/include/CitgoSign.h). C shows it now.
+    ArrayColorMap citgoTwinkleColors({
+        RGB(255, 190, 110),  // Warm white
+        RGB(213, 181, 52),   // Gold
+        RGB(230, 20, 10),    // Red
+    });
+    TwinkleFox citgoTwinkles(&canvas, 3, 4);
+    citgoTwinkles.addPalette(&citgoTwinkleColors);
+    citgoTwinkles.setBackground(RGB(0, 90, 15));
+    CitgoScene citgo(&canvas, &citgoTwinkles);
+    tree.set(CITGO, &citgo);
+
 #if SHOW_TOPPER
     //
     // HolidayCoro's 24" 3 row star: rings of 20, 30 and 40 nodes, innermost
@@ -264,6 +283,10 @@ int main() {
     star.set(CANDY_CANE, &peppermint);
     PointChase goldChase(&topper, &xmasColors, 1, goldColors, 10);
     star.set(GREETINGS, &goldChase);
+    // Citgo: a slow red, white and blue pinwheel.
+    uint8_t rwbColors[] = {0, 3, 2};
+    Pinwheel citgoStar(&topper, &xmasColors, 3, rwbColors, 6, 96, -1);
+    star.set(CITGO, &citgoStar);
     tree.setTopper(&star);
 #endif
 

@@ -70,10 +70,12 @@ int main() {
             SceneId scene;
         } expect[] = {
             {0, 1, HEARTH},      {5, 59, HEARTH},      {6, 0, CLASSIC},
-            {9, 59, CLASSIC},    {10, 0, SWIRL},       {13, 59, SWIRL},
-            {14, 0, ICICLES},    {17, 0, LEAP},        {17, 59, LEAP},       {18, 0, LEAP2},       {18, 59, LEAP2},
-            {19, 0, CANDY_CANE}, {22, 0, GREETINGS},   {23, 59, GREETINGS},
-            {24, 0, HEARTH},     {48, 30, HEARTH},     {65, 30, LEAP},
+            {8, 59, CLASSIC},    {9, 0, SWIRL},        {12, 59, SWIRL},
+            {13, 0, ICICLES},    {16, 0, LEAP},        {16, 59, LEAP},
+            {17, 0, LEAP2},      {17, 59, LEAP2},      {18, 0, CANDY_CANE},
+            {19, 59, CANDY_CANE}, {20, 0, GREETINGS},  {21, 59, GREETINGS},
+            {22, 0, CITGO},      {23, 59, CITGO},
+            {24, 0, HEARTH},     {48, 30, HEARTH},     {64, 30, LEAP},
         };
         for (auto& e : expect) {
             Position p = locate(eastern(2026, 12, 1, 19, 18 + e.minute, 0) +
@@ -153,7 +155,7 @@ int main() {
 
     // The showcase reel.
     {
-        CHECK(kReelSeconds == 152);
+        CHECK(kReelSeconds == 172);
         int64_t start = eastern(2026, 12, 2, 21, 0, 0);
         CHECK(!locateReel(start - 1, start).on);
         CHECK(reelRound(start - 1, start) == 0);
@@ -174,12 +176,16 @@ int main() {
         p = locateReel(start + 140 * kUsPerSecond, start);
         CHECK(p.scene == GREETINGS && p.reelFlags == REEL_MENORAH);
         CHECK(p.sceneStartUs == start + 131 * kUsPerSecond);
-        CHECK(!locateReel(start + 150 * kUsPerSecond, start).on);
+        // Citgo 149-169 s, then black.
+        p = locateReel(start + 150 * kUsPerSecond, start);
+        CHECK(p.on && p.scene == CITGO && p.reelFlags == 0);
+        CHECK(p.sceneStartUs == start + 149 * kUsPerSecond);
+        CHECK(!locateReel(start + 170 * kUsPerSecond, start).on);
         // Round again.
-        p = locateReel(start + 152 * kUsPerSecond + 5, start);
+        p = locateReel(start + 172 * kUsPerSecond + 5, start);
         CHECK(p.on && p.scene == HEARTH);
-        CHECK(p.sceneStartUs == start + 152 * kUsPerSecond);
-        CHECK(reelRound(start + 152 * kUsPerSecond, start) == 2);
+        CHECK(p.sceneStartUs == start + 172 * kUsPerSecond);
+        CHECK(reelRound(start + 172 * kUsPerSecond, start) == 2);
     }
 
     if (failures == 0) {
