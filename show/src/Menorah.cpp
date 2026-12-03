@@ -9,10 +9,12 @@
 // strand is a canvas row. The menorah is centered on the middle strand, with
 // a candle every kSpacing strands either side.
 static constexpr int kSpacing = 3;
-// Bottom of the foot, and where the arms meet the candles.
-static constexpr int kFootX = 4;
+// Bottom of the foot, and where the arms meet the candles. It stands 40
+// pixels up, since pictures read better higher up the tree where the strands
+// are closer together (Steve 2026-12-02).
+static constexpr int kFootX = 44;
 static constexpr int kFootHalfWidth = 3;
-static constexpr int kArmTopX = 60;
+static constexpr int kArmTopX = 100;
 // How far down (in pixels) each arm dips, per strand it reaches out. The
 // strands are a few inches apart and the pixels about an inch, so this makes
 // the arms look round rather than flat.

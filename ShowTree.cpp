@@ -152,11 +152,12 @@ int main() {
     // Swirl: broad bands that wind up the tree and slowly turn, red and
     // white, then red and green (show/include/SwirlColors.h). Two of each
     // color across the strands, each sweeping 1.6 bands round from the
-    // bottom to the top, one band width every 2 seconds (4 was too slow to
-    // see turning from the street, Steve 2026-12-01).
+    // bottom to the top, one band width every 1.25 seconds (4 was too slow to
+    // see turning from the street, Steve 2026-12-01, and 2 still a bit slow,
+    // 2026-12-02).
     SwirlColors swirlColors;
     SweepingBands::Shape swirlShape;
-    swirlShape.secondsPerBand = 2;
+    swirlShape.secondsPerBand = 1.25f;
     SweepingBands swirl(&canvas, &swirlColors, swirlShape);
     tree.set(SWIRL, &swirl);
 
@@ -205,10 +206,13 @@ int main() {
     tree.set(CANDY_CANE, &candyCane);
 
     //
-    // Greetings: one line of upright letters 28 pixels tall, gliding right to
+    // Greetings: one line of upright letters 21 pixels tall, gliding right to
     // left across the strands, one greeting after another. Each strand is a
-    // column of a letter, so about five letters show at a time.
-    TreeGreetings greetings(&canvas, 64, 4, 200000, 12);
+    // column of a letter, so about five letters show at a time. They sit high
+    // up (from 110 pixels), where the strands are closer together and the
+    // letters read better from the street (Steve 2026-12-02), and with 3
+    // pixels a row, since a strand's width there is fewer pixels.
+    TreeGreetings greetings(&canvas, 110, 3, 200000, 12);
     greetings.add("MERRY CHRISTMAS", RGB::Red);
     greetings.add("HAPPY HOLIDAYS", RGB::Green);
     greetings.add("JOYEUX NOEL", RGB::White);
