@@ -86,6 +86,24 @@ the start time and when each round starts, and each prop's clock against the
 computer's. Start recording in the black before a round. The reel ignores the show hours, and each prop goes back to the
 show by itself after 30 minutes, or on `N`. `V` over serial starts the reel on one prop from the next whole minute.
 
+## Counting the pixels on the ground (the ruler)
+
+`show/ruler.py` lights the bottom of every MegaTree strand from the house, so
+you can count how many pixels lie on the ground on each one (the lawn slopes,
+so it differs strand to strand):
+
+```sh
+show/ruler.py 20           # the bottom 20 pixels of every strand
+show/ruler.py off          # back to the show
+show/ruler.py 20 --ip 192.168.1.157   # if showtree.local doesn't resolve
+```
+
+The pixels come on in blocks of 5 from the bottom: red, white, green, white,
+red, ... so "two blocks and three" is 13. Strands 1, 9, 17 and 25 from the left
+have a blue pixel just above, to keep count of the strands. It shows at any
+time of day and goes back to the show by itself after 20 minutes. `R n` over
+serial does the same.
+
 ## Keeping time
 
 Core 1 does it (`src/ShowTime.cpp`):
@@ -158,6 +176,7 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `M` | MegaTree only: show the menorah now, with tonight's candles (all 8 if it isn't Hanukkah). Out of step until `N`. |
 | `M n` | The same with n candles (1-8). Until `N`, every Hanukkah scene lights n, so `A` then `M 3` shows night 3 each time round. |
 | `C` | The Citgo scene now (any prop). Out of step until `N`. |
+| `R n` | (MegaTree) The ruler: the bottom n pixels of every strand in blocks of 5, for counting the ones on the ground (`show/ruler.py` does it over WiFi). `R` stops it. |
 | `V` | The showcase reel on this prop alone, from the next whole minute (`show/reel.py` does every prop at once). `N` stops it. |
 | `F` | MegaTree only: Santa's sleigh and reindeer fly across the tree now, over Hearth. Out of step until `N`. In the show they fly over Hearth at 1:00, 3:00 and 5:00 (`SANTA_FIRST_S`, `SANTA_EVERY_S` in ShowTree.cpp). |
 

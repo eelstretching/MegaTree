@@ -59,6 +59,9 @@ class ShowTreeAnimator : public Animator {
     // In the reel, Santa takes off a few seconds into this Hearth.
     bool reelSantaDue = false;
 
+    /// @brief Draws the ruler (see ShowDirector's R command).
+    void drawRuler(int pixels);
+
    public:
     /// @param canvas the tree
     /// @param director where the show is
@@ -66,7 +69,9 @@ class ShowTreeAnimator : public Animator {
     /// @param fps the show's frame rate
     ShowTreeAnimator(Canvas* canvas, ShowDirector& director,
                      uint8_t brightness, int fps = kDefaultFPS)
-        : Animator(canvas, fps), director(director), brightness(brightness) {}
+        : Animator(canvas, fps), director(director), brightness(brightness) {
+        director.enableRuler();
+    }
 
     /// @brief Says what the tree shows in a scene. Leave a scene unset to
     /// keep the tree dark in it.

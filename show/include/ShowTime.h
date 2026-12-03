@@ -97,6 +97,13 @@ class TimeService {
     /// (UTC), or 0 for "reel off"
     static bool takeReelCue(int64_t& startUs);
 
+    /// @brief Whether show/ruler.py has sent a new ruler cue (UDP port 4243,
+    /// "RULER n" or "RULER OFF") since the last call. Core 0 calls it once a
+    /// frame (ShowDirector::update does).
+    /// @param pixels set to how many pixels to light at the bottom of each
+    /// strand, or 0 for "ruler off"
+    static bool takeRulerCue(int& pixels);
+
     /// @brief The name the prop answers to on the network (name.local), or
     /// "" in builds without OTA.
     static const char* hostName();

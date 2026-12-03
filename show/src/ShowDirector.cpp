@@ -21,6 +21,13 @@ bool ShowDirector::update(uint64_t frameUs) {
     if (reel && (int64_t)frameUs >= reelEndUs) {
         stopReel("30 minutes are up");
     }
+    int px;
+    if (TimeService::takeRulerCue(px) && hasRuler) {
+        setRuler(px, "show/ruler.py");
+    }
+    if (rulerPx > 0 && time_us_64() >= rulerEndUs) {
+        setRuler(0, "20 minutes are up");
+    }
     reelPlaying = reel && (int64_t)frameUs >= reelStartUs;
     pos = reelPlaying ? locateReel((int64_t)frameUs, reelStartUs)
                       : locate((int64_t)frameUs, hours, alwaysOn);
@@ -78,6 +85,31 @@ void ShowDirector::startReel(int64_t startUs, const char* from) {
     formatLocal(reelEndUs, until, sizeof until);
     showLog("Reel: the showcase reel (%lu s round) from %s (%s), until %s or N",
             (unsigned long)kReelSeconds, from_, from, until);
+}
+
+void ShowDirector::setRuler(int pixels, const char* from) {
+    if (pixels < 0) {
+        pixels = 0;
+    }
+    if (pixels == rulerPx) {
+        if (pixels > 0) {
+            rulerEndUs = time_us_64() + 20 * 60 * 1000000ull;
+        }
+        return;
+    }
+    if (pixels > 0) {
+        rulerEndUs = time_us_64() + 20 * 60 * 1000000ull;
+        showLog("Ruler: the bottom %d pixels of every strand (%s), for 20 "
+                "minutes or R",
+                pixels, from);
+    } else {
+        showLog("Ruler: off (%s); back to the show", from);
+        //
+        // Start whatever scene is on again, since the ruler drew over it.
+        scene = -1;
+        wasOn = false;
+    }
+    rulerPx = pixels;
 }
 
 void ShowDirector::stopReel(const char* why) {
@@ -193,6 +225,11 @@ void ShowDirector::printHelp() {
            "       this prop alone from the next whole minute; show/reel.py\n"
            "       starts it on every prop at once; N stops it\n",
            (unsigned long)kReelSeconds);
+    if (hasRuler) {
+        printf("  R n  light the bottom n pixels of every strand in blocks of 5\n"
+               "       (red, white, green, white, ...) to count the ones on the\n"
+               "       ground; R stops it; show/ruler.py does it over WiFi\n");
+    }
     printf("  ?    this help\n");
     printf("Show hours: %02d:%02d to %02d:%02d local (UTC%+d), dark otherwise\n",
            (int)(hours.startMinute / 60), (int)(hours.startMinute % 60),
@@ -330,6 +367,14 @@ void ShowDirector::command(const char* cmd) {
             startReel(start, "V");
             break;
         }
+        case 'R':
+        case 'r':
+            if (!hasRuler) {
+                printHelp();
+                break;
+            }
+            setRuler(atoi(cmd + 1), "R");
+            break;
         case 'N':
         case 'n':
             if (reel) {
