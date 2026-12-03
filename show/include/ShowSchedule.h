@@ -14,9 +14,10 @@
 /// right place.
 ///
 /// The show is a loop of scenes that starts again every kLoopSeconds,
-/// counting from lights on (4:30 pm), so the show opens with Hearth every
-/// night. With a 24 minute loop Hearth starts at 4:30, 4:54, 5:18... Each prop says which of its own effects plays
-/// in each scene. Every scene fades in from black and back out to black
+/// counting from lights on (4:30 pm) each day, so the show opens with Hearth
+/// every night whatever the loop's length (it needn't divide a day). With a
+/// 24 minute loop Hearth starts at 4:30, 4:54, 5:18... Each prop says which
+/// of its own effects plays in each scene. Every scene fades in from black and back out to black
 /// over kFadeUs, which hides small differences between the props' clocks.
 ///
 /// Nothing in here touches the hardware, so it can be tested on a computer
@@ -67,9 +68,8 @@ constexpr uint32_t loopSeconds() {
 /// @brief How long one time round the scenes takes.
 constexpr uint32_t kLoopSeconds = loopSeconds();
 
-static_assert(86400 % kLoopSeconds == 0,
-              "The loop has to fit a whole number of times into a day, so "
-              "that every day's loops start at the same times");
+static_assert(kLoopSeconds > 0 && kLoopSeconds <= 86400,
+              "The loop has to be between a second and a day long");
 
 /// @brief How long each fade (in from black at the start of a scene, out to
 /// black at its end) takes.

@@ -20,12 +20,12 @@ Position locate(int64_t unixUs, const ShowHours& hours, bool alwaysOn) {
     int64_t localUs = unixUs + (int64_t)hours.utcOffsetMinutes * 60 * kUsPerSecond;
 
     //
-    // Which scene: the loops go round all day, counted from lights on so
-    // the show always opens with the first scene. (The loop fits a day a
-    // whole number of times, so every day's loops start at the same times.)
+    // Which scene: the loops start over at lights on every day, so the show
+    // always opens with the first scene whatever length the loop is, and go
+    // round from there until lights on the next day.
     int64_t startUs = (int64_t)hours.startMinute * 60 * kUsPerSecond;
-    int64_t loopUs = floorMod(localUs - startUs,
-                              (int64_t)kLoopSeconds * kUsPerSecond);
+    int64_t sinceStartUs = floorMod(localUs - startUs, kUsPerDay);
+    int64_t loopUs = sinceStartUs % ((int64_t)kLoopSeconds * kUsPerSecond);
     Position pos;
     int64_t sceneOffsetUs = 0;
     pos.scene = kScenes[NUM_SCENES - 1].id;
