@@ -61,6 +61,17 @@ int main() {
         CHECK(p.level == 255);
     }
 
+    // And it opens with Hearth every night of the season, whatever the
+    // loop's length: the loops start over at lights on each day.
+    for (int day = 0; day < 45; day++) {
+        int mo = day < 30 ? 11 : 12;
+        int d = day < 30 ? day + 1 : day - 29;
+        Position p = locate(eastern(2026, mo, d, 16, 30, 0));
+        CHECK(p.on);
+        CHECK(p.scene == HEARTH);
+        CHECK(p.usIntoScene == 0);
+    }
+
     // The scenes in order through a loop: loops start every 24 minutes from
     // 4:30, so one starts at 7:18 pm. Minutes here are past 7:18.
     {
