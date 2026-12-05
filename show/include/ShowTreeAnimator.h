@@ -61,6 +61,7 @@ class ShowTreeAnimator : public Animator {
     Animation* current = nullptr;
     ShowTopper* topper = nullptr;
     Menorah* menorah = nullptr;
+    Animation* hanukkahScene = nullptr;
     SantaFlight* santa = nullptr;
     // In the reel, Santa takes off a few seconds into this Hearth.
     bool reelSantaDue = false;
@@ -88,6 +89,14 @@ class ShowTreeAnimator : public Animator {
     /// @brief Plays a menorah in place of the Greetings scene on the nights
     /// of Hanukkah, with the night's candles lit. Turns on the director's M
     /// command.
+    /// @brief For a tree without a menorah (the mini tree): what it shows
+    /// while the MegaTree shows the menorah. Turns on the director's M
+    /// command.
+    void setHanukkah(Animation* a) {
+        hanukkahScene = a;
+        director.enableMenorah();
+    }
+
     void setMenorah(Menorah* m) {
         menorah = m;
         director.enableMenorah();

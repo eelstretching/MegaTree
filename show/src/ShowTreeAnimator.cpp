@@ -82,10 +82,12 @@ bool ShowTreeAnimator::step() {
         // place. The reel has both, one after the other: the greetings,
         // then the menorah with tonight's candles (or all 8).
         int night = director.menorahNight();
-        if (menorah != nullptr) {
-            if (night > 0) {
+        if (night > 0) {
+            if (menorah != nullptr) {
                 menorah->setNight(night);
                 current = menorah;
+            } else if (hanukkahScene != nullptr) {
+                current = hanukkahScene;
             }
         }
         reelSantaDue = santa != nullptr && (pos.reelFlags & REEL_SANTA);
