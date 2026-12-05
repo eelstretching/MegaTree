@@ -21,6 +21,7 @@ class ShowTopper {
     uint8_t brightness;
     TopperAnimation* scenes[NUM_SCENES] = {};
     TopperAnimation* current = nullptr;
+    TopperAnimation* hanukkahScene = nullptr;
     uint32_t owedUs = 0;
 
    public:
@@ -31,8 +32,13 @@ class ShowTopper {
     /// keep the topper dark in it.
     void set(SceneId scene, TopperAnimation* a) { scenes[scene] = a; }
 
+    /// @brief What the topper shows while the tree shows the menorah.
+    void setHanukkah(TopperAnimation* a) { hanukkahScene = a; }
+
     /// @brief Starts a scene.
-    void start(SceneId scene);
+    /// @param hanukkah if true, the Hanukkah animation (if there is one) in
+    /// place of the scene's own
+    void start(SceneId scene, bool hanukkah = false);
 
     /// @brief Steps (as often as the animation's due), fades and shows the
     /// topper for one frame of the tree.

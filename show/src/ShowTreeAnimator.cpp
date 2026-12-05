@@ -4,11 +4,12 @@
 
 namespace show {
 
-void ShowTopper::start(SceneId scene) {
+void ShowTopper::start(SceneId scene, bool hanukkah) {
     if (current != nullptr) {
         current->finish();
     }
-    current = scenes[scene];
+    current = hanukkah && hanukkahScene != nullptr ? hanukkahScene
+                                                   : scenes[scene];
     topper->clear();
     owedUs = 0;
     if (current != nullptr) {
@@ -76,16 +77,12 @@ bool ShowTreeAnimator::step() {
             current->finish();
         }
         current = scenes[pos.scene];
-        if (menorah != nullptr && pos.scene == GREETINGS) {
-            //
-            // In the show, Hanukkah's nights have the menorah in Greetings'
-            // place. The reel has both, one after the other: the greetings,
-            // then the menorah with tonight's candles (or all 8).
-            int night = director.hanukkahNight();
-            if (director.inReel()) {
-                night = (pos.reelFlags & REEL_MENORAH) ? (night > 0 ? night : 8)
-                                                       : 0;
-            }
+        //
+        // In the show, Hanukkah's nights have the menorah in Greetings'
+        // place. The reel has both, one after the other: the greetings,
+        // then the menorah with tonight's candles (or all 8).
+        int night = director.menorahNight();
+        if (menorah != nullptr) {
             if (night > 0) {
                 menorah->setNight(night);
                 current = menorah;
@@ -105,7 +102,7 @@ bool ShowTreeAnimator::step() {
             }
         }
         if (topper != nullptr) {
-            topper->start(pos.scene);
+            topper->start(pos.scene, night > 0);
         }
     }
     if (director.ruler() > 0) {

@@ -15,6 +15,9 @@ bool ShowArchAnimator::step() {
             current->finish();
         }
         current = scenes[pos.scene];
+        if (hanukkahScene != nullptr && director.menorahNight() > 0) {
+            current = hanukkahScene;
+        }
         arches->clear();
         if (current != nullptr) {
             //

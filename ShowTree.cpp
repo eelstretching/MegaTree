@@ -292,6 +292,12 @@ int main() {
     star.set(CANDY_CANE, &peppermint);
     PointChase goldChase(&topper, &xmasColors, 1, goldColors, 10);
     star.set(GREETINGS, &goldChase);
+    // Hanukkah, with the menorah: a slow blue and white chase round the
+    // rings, once round every 8 seconds.
+    ArrayColorMap hanukkahColors({RGB(0, 60, 255), RGB::White});
+    uint8_t blueWhite[] = {0, 1};
+    RingChase hanukkahStar(&topper, &hanukkahColors, 2, blueWhite, 273);
+    star.setHanukkah(&hanukkahStar);
     // Citgo: a slow red, white and blue pinwheel.
     uint8_t rwbColors[] = {0, 3, 2};
     Pinwheel citgoStar(&topper, &xmasColors, 3, rwbColors, 6, 96, -1);

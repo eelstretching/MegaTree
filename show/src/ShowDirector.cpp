@@ -210,8 +210,9 @@ void ShowDirector::printHelp() {
     printf("  L    print the log (it survives a reboot, so after one the\n"
            "       lines before it are there too)\n");
     if (hasMenorah) {
-        printf("  M    show the menorah now (out of step until N), with\n"
-               "       tonight's candles, or all 8 if it isn't Hanukkah\n");
+        printf("  M    Hanukkah's scene now (out of step until N): the menorah\n"
+               "       on the tree with tonight's candles, or all 8 if it isn't\n"
+               "       Hanukkah; blue and white on the arches and star\n");
         printf("  M n  the same with n candles (1-8); until N, every Hanukkah\n"
                "       scene lights n\n");
     }
@@ -236,8 +237,8 @@ void ShowDirector::printHelp() {
            (int)(hours.endMinute / 60), (int)(hours.endMinute % 60),
            (int)(hours.utcOffsetMinutes / 60));
     if (hasMenorah) {
-        printf("Hanukkah: the menorah plays in %s from %d-%02d-%02d for 8 "
-               "nights\n",
+        printf("Hanukkah: the menorah (blue and white arches and star) plays "
+               "in %s\n          from %d-%02d-%02d for 8 nights\n",
                kScenes[GREETINGS].name, kHanukkahYear, kHanukkahMonth,
                kHanukkahDay);
     }
