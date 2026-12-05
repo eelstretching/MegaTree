@@ -40,6 +40,29 @@ void ShowTopper::frame(ShowDirector& director, uint32_t usPerFrame) {
     topper->show();
 }
 
+void ShowTreeAnimator::drawRuler(int pixels) {
+    //
+    // Blocks of 5 up from the bottom, red, white, green, white, ... so the
+    // pixels lying on the ground can be counted from a window: "two blocks
+    // and three" is 13. Every 8th strand (the first of each output board's
+    // eight: strands 1, 9, 17 and 25 from the left) gets a blue pixel just
+    // above the top, to keep count of the strands.
+    static const RGB colors[] = {RGB(255, 0, 0), RGB(255, 255, 255),
+                                 RGB(0, 255, 0), RGB(255, 255, 255)};
+    canvas->clear();
+    int w = canvas->getWidth();
+    int strands = canvas->getHeight();
+    int top = pixels < w ? pixels : w;
+    for (int s = 0; s < strands; s++) {
+        for (int x = 0; x < top; x++) {
+            canvas->set(x, s, colors[(x / 5) % 4]);
+        }
+        if (s % 8 == 0 && top + 1 < w) {
+            canvas->set(top + 1, s, RGB(0, 0, 255));
+        }
+    }
+}
+
 bool ShowTreeAnimator::step() {
     uint64_t now = clockUs();
     frameTime = now - now % usPerFrame;
@@ -84,6 +107,25 @@ bool ShowTreeAnimator::step() {
         if (topper != nullptr) {
             topper->start(pos.scene);
         }
+    }
+    if (director.ruler() > 0) {
+        //
+        // The ruler, for counting the pixels on the ground, whatever the
+        // show's doing: when it goes off, the director starts the scene
+        // again.
+        drawRuler(director.ruler());
+        stepWatch.finish();
+        canvas->setBrightness(brightness);
+        showWatch.start();
+        canvas->show();
+        showWatch.finish();
+        if (topper != nullptr) {
+            topper->frame(director, usPerFrame);
+        }
+        frameWatch.finish();
+        frameCount++;
+        waitForNextFrame();
+        return true;
     }
     if (santa != nullptr && director.takeSantaRequest()) {
         santa->flyNow();

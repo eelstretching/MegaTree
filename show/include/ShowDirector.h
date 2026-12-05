@@ -30,6 +30,10 @@
 ///   V     The showcase reel (kReel) on this prop alone, from the next whole
 ///         minute. show/reel.py starts it on every prop at once, over WiFi.
 ///         N stops it; it stops itself after 30 minutes.
+///   R n   (Props with a ruler: the MegaTree.) Light the bottom n pixels of
+///         every strand, in blocks of 5, to count how many lie on the
+///         ground. R or R 0 stops it; it stops itself after 20 minutes.
+///         show/ruler.py does the same over WiFi.
 namespace show {
 
 class ShowDirector {
@@ -60,6 +64,13 @@ class ShowDirector {
     int64_t reelEndUs = 0;
     // This frame's position came from the reel (it has started).
     bool reelPlaying = false;
+
+    // The ruler: how many pixels it lights (0 for off), and when it switches
+    // itself off (on this board's own clock, time_us_64()).
+    bool hasRuler = false;
+    int rulerPx = 0;
+    uint64_t rulerEndUs = 0;
+    void setRuler(int pixels, const char* from);
 
     void startReel(int64_t startUs, const char* from);
     void stopReel(const char* why);
@@ -110,6 +121,13 @@ class ShowDirector {
     void poll();
 
     void printStatus();
+
+    /// @brief Says this prop draws the ruler, which turns on the R command.
+    void enableRuler() { hasRuler = true; }
+
+    /// @brief How many pixels at the bottom of each strand the ruler lights,
+    /// or 0 if it's off.
+    int ruler() { return rulerPx; }
 
     /// @brief Says this prop has a menorah, which turns on the M command.
     void enableMenorah() { hasMenorah = true; }

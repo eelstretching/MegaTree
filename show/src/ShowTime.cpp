@@ -199,6 +199,22 @@ bool TimeService::takeReelCue(int64_t& startUs) {
     return fresh;
 }
 
+//
+// The ruler's cue from show/ruler.py, the same way: core 1 sets it and core
+// 0 takes it.
+static int rulerCuePx = 0;
+static uint32_t rulerCueSeq = 0;
+
+bool TimeService::takeRulerCue(int& pixels) {
+    static uint32_t taken = 0;
+    critical_section_enter_blocking(&lock);
+    bool fresh = rulerCueSeq != taken;
+    taken = rulerCueSeq;
+    pixels = rulerCuePx;
+    critical_section_exit(&lock);
+    return fresh;
+}
+
 /// @brief Changes the shared status under the lock.
 template <typename F>
 static void update(F f) {
@@ -626,7 +642,8 @@ static bool wifiConnect() {
 // show/reel.py starts and stops the showcase reel on every prop at once with
 // one small UDP message each: "REEL <start, ms since 1970 UTC>" or "REEL
 // OFF". The prop answers with its name, what it took, and its own clock, so
-// reel.py can show that they all agree on the time.
+// reel.py can show that they all agree on the time. show/ruler.py uses the
+// same port: "RULER <pixels>" or "RULER OFF".
 static constexpr uint16_t kCuePort = 4243;
 static udp_pcb* cuePcb = nullptr;
 
@@ -636,6 +653,16 @@ static void setReelCue(int64_t startUs) {
         reelCueUs = startUs;
         reelCueSeq++;
     }
+    critical_section_exit(&lock);
+}
+
+static void setRulerCue(int pixels) {
+    //
+    // Every cue counts, even a repeat, so the same ruler sent again after it
+    // timed out comes back on (the director ignores repeats while it's on).
+    critical_section_enter_blocking(&lock);
+    rulerCuePx = pixels;
+    rulerCueSeq++;
     critical_section_exit(&lock);
 }
 
@@ -653,7 +680,19 @@ static void cueReceived(void*, udp_pcb* pcb, pbuf* p, const ip_addr_t* addr,
             ? 0
             : (long long)(((int64_t)time_us_64() + st.offsetUs) / 1000);
     char reply[96];
-    if (strncmp(msg, "REEL OFF", 8) == 0) {
+    if (strncmp(msg, "RULER OFF", 9) == 0) {
+        setRulerCue(0);
+        snprintf(reply, sizeof reply, "OK %s ruler off", name);
+    } else if (strncmp(msg, "RULER ", 6) == 0) {
+        char* end;
+        long px = strtol(msg + 6, &end, 10);
+        if (px <= 0 || px > 1000 || end == msg + 6) {
+            snprintf(reply, sizeof reply, "BAD %s %s", name, msg);
+        } else {
+            setRulerCue((int)px);
+            snprintf(reply, sizeof reply, "OK %s ruler %ld", name, px);
+        }
+    } else if (strncmp(msg, "REEL OFF", 8) == 0) {
         setReelCue(0);
         snprintf(reply, sizeof reply, "OK %s off clock %lld", name, clockMs);
     } else if (strncmp(msg, "REEL ", 5) == 0) {
