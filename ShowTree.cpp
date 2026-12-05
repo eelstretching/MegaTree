@@ -42,6 +42,7 @@
 #include "TakeTurns.h"
 #include "SwirlColors.h"
 #include "Topper.h"
+#include "TreeBottoms.h"
 #include "TreeGreetings.h"
 #include "TopperStarlight.h"
 #include "TwinkleFox.h"
@@ -59,6 +60,7 @@ using namespace show;
 // width of 100 split every strand into two rows as if it were folded, which
 // mirrored the top half of every effect into chevrons.)
 #define CANVAS_WIDTH STRIP_LEN
+static_assert(NUM_STRIPS == kTreeStrands, "TreeBottoms.h has one entry per strand");
 #define BRIGHTNESS 32
 #define FPS 40
 // Hearth's purple glints: how many start a second across the tree, against
@@ -162,11 +164,14 @@ int main() {
     tree.set(SWIRL, &swirl);
 
     //
-    // Icicles: white icicles dripping down the tree.
+    // Icicles: white icicles dripping down the tree. Each drop lands on the
+    // first pixel off the ground on its strand (show/include/TreeBottoms.h)
+    // and splashes out a few strands either side, fading as it goes.
     ArrayColorMap icicleMap(8);
     // Icicles halves the color for each step from the drip to the icicle body,
     // so start at full white: the body comes out at a quarter of it.
     Icicles icicles(&canvas, &icicleMap, 10, 12, RGB(255, 255, 255));
+    icicles.setBottoms(kTreeBottom, kTreeStrands);
     tree.set(ICICLES, &icicles);
 
     //
