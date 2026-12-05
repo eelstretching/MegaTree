@@ -56,10 +56,11 @@ struct Shape {
     /// tree (it shrinks to nothing at the top). The same as SantaTeam's.
     float pxPerUnitAtBottom = 6.4f;
     /// @brief The panel: its sides (strands left to right - 1), and how far
-    /// up the bottom of it is, in pixels.
+    /// up the bottom of it is, in pixels. Pictures read better higher up the
+    /// tree, where the strands are closer together (Steve 2026-12-02).
     float panelLeft = 4;
     float panelRight = 28;
-    int panelBottomPx = 20;
+    int panelBottomPx = 50;
     /// @brief Space between the panel's bottom and the letters, and between
     /// the triangle's top and the panel's.
     float margin = 1.5f;
