@@ -34,8 +34,9 @@ On the eight nights of Hanukkah (4 to 11 December 2026, by the local date,
 since the show starts after sundown) the MegaTree shows a menorah in place of
 Greetings: a gold stand with the shamash raised in the middle and that night's
 candles, right most first as seen from the street. The shamash lights first,
-then the night's candles one by one, then the flames just flicker. The other
-props keep their Greetings.
+then the night's candles one by one, then the flames just flicker. The arches
+glow blue and white, the mini tree twinkles blue and white, and both stars
+run a slow blue and white chase.
 
 Citgo is a Boston nod: the Citgo sign over Kenmore Square (the one you see
 over the Green Monster) on the middle of the MegaTree, a white panel with the
@@ -173,7 +174,7 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `G n` | Jump to scene n (1-9) now. Puts this prop out of step until `N`. |
 | `N` | Back to normal |
 | `T` | Ask for NTP now |
-| `M` | MegaTree only: show the menorah now, with tonight's candles (all 8 if it isn't Hanukkah). Out of step until `N`. |
+| `M` | Hanukkah's scene now, the menorah with tonight's candles (all 8 if it isn't Hanukkah), blue and white on the arches and star. Out of step until `N`. |
 | `M n` | The same with n candles (1-8). Until `N`, every Hanukkah scene lights n, so `A` then `M 3` shows night 3 each time round. |
 | `C` | The Citgo scene now (any prop). Out of step until `N`. |
 | `R n` | (MegaTree) The ruler: the bottom n pixels of every strand in blocks of 5, for counting the ones on the ground (`show/ruler.py` does it over WiFi). `R` stops it. |

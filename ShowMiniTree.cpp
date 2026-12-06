@@ -169,6 +169,13 @@ int main() {
     TwinkleFox redGreenTwinkle(&canvas, 4, 6);
     redGreenTwinkle.addPalette(&redGreen);
     tree.set(GREETINGS, &redGreenTwinkle);
+    //
+    // On the nights of Hanukkah, while the MegaTree shows the menorah: blue
+    // and white twinkles.
+    ArrayColorMap hanukkahColors({RGB(0, 60, 255), RGB::White});
+    TwinkleFox blueWhiteTwinkle(&canvas, 4, 6);
+    blueWhiteTwinkle.addPalette(&hanukkahColors);
+    tree.setHanukkah(&blueWhiteTwinkle);
 
     //
     // Citgo: warm white, gold and red twinkles on green, like round the
@@ -218,6 +225,10 @@ int main() {
     star.set(CANDY_CANE, &peppermint);
     PointChase goldChase(&topper, &xmasColors, 1, goldColors, 10);
     star.set(GREETINGS, &goldChase);
+    // Hanukkah: a slow blue and white chase, like the big star's.
+    uint8_t blueWhite[] = {0, 1};
+    RingChase hanukkahStar(&topper, &hanukkahColors, 2, blueWhite, 273);
+    star.setHanukkah(&hanukkahStar);
     uint8_t rwbColors[] = {0, 3, 2};
     Pinwheel citgoStar(&topper, &xmasColors, 3, rwbColors, 6, 96, -1);
     star.set(CITGO, &citgoStar);

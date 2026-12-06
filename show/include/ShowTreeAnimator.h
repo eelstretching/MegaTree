@@ -21,6 +21,7 @@ class ShowTopper {
     uint8_t brightness;
     TopperAnimation* scenes[NUM_SCENES] = {};
     TopperAnimation* current = nullptr;
+    TopperAnimation* hanukkahScene = nullptr;
     uint32_t owedUs = 0;
 
    public:
@@ -31,8 +32,13 @@ class ShowTopper {
     /// keep the topper dark in it.
     void set(SceneId scene, TopperAnimation* a) { scenes[scene] = a; }
 
+    /// @brief What the topper shows while the tree shows the menorah.
+    void setHanukkah(TopperAnimation* a) { hanukkahScene = a; }
+
     /// @brief Starts a scene.
-    void start(SceneId scene);
+    /// @param hanukkah if true, the Hanukkah animation (if there is one) in
+    /// place of the scene's own
+    void start(SceneId scene, bool hanukkah = false);
 
     /// @brief Steps (as often as the animation's due), fades and shows the
     /// topper for one frame of the tree.
@@ -55,6 +61,7 @@ class ShowTreeAnimator : public Animator {
     Animation* current = nullptr;
     ShowTopper* topper = nullptr;
     Menorah* menorah = nullptr;
+    Animation* hanukkahScene = nullptr;
     SantaFlight* santa = nullptr;
     // In the reel, Santa takes off a few seconds into this Hearth.
     bool reelSantaDue = false;
@@ -82,6 +89,14 @@ class ShowTreeAnimator : public Animator {
     /// @brief Plays a menorah in place of the Greetings scene on the nights
     /// of Hanukkah, with the night's candles lit. Turns on the director's M
     /// command.
+    /// @brief For a tree without a menorah (the mini tree): what it shows
+    /// while the MegaTree shows the menorah. Turns on the director's M
+    /// command.
+    void setHanukkah(Animation* a) {
+        hanukkahScene = a;
+        director.enableMenorah();
+    }
+
     void setMenorah(Menorah* m) {
         menorah = m;
         director.enableMenorah();

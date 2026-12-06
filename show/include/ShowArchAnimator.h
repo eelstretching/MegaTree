@@ -18,6 +18,7 @@ class ShowArchAnimator : public ArchAnimator {
     uint8_t brightness;
     Archimation* scenes[NUM_SCENES] = {};
     Archimation* current = nullptr;
+    Archimation* hanukkahScene = nullptr;
 
    public:
     ShowArchAnimator(ArchSet* arches, ShowDirector& director,
@@ -27,6 +28,13 @@ class ShowArchAnimator : public ArchAnimator {
     /// @brief Says what the arches show in a scene. Leave a scene unset to
     /// keep them dark in it.
     void set(SceneId scene, Archimation* a) { scenes[scene] = a; }
+
+    /// @brief What the arches show while the tree shows the menorah (see
+    /// ShowDirector::menorahNight()). Turns on the director's M command.
+    void setHanukkah(Archimation* a) {
+        hanukkahScene = a;
+        director.enableMenorah();
+    }
 
     uint64_t clockUs() override { return director.clockUs(); }
 

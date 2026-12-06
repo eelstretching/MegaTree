@@ -160,6 +160,22 @@ class ShowDirector {
                    : show::hanukkahNight(clock.nowUs(), hours.utcOffsetMinutes);
     }
 
+    /// @brief Whether the scene now is Hanukkah's: Greetings on the nights
+    /// of Hanukkah (or with M), where the tree shows the menorah and the
+    /// arches and star go blue and white. In the reel, only the menorah's
+    /// Greetings.
+    /// @return how many candles to light (1-8), or 0 if it isn't
+    int menorahNight() {
+        if (pos.scene != GREETINGS) {
+            return 0;
+        }
+        int night = hanukkahNight();
+        if (reelPlaying) {
+            return (pos.reelFlags & REEL_MENORAH) ? (night > 0 ? night : 8) : 0;
+        }
+        return night;
+    }
+
     /// @brief Prints the commands.
     void printHelp();
 };

@@ -159,6 +159,11 @@ int main() {
     // Greetings: red and green arches, glowing.
     ArchGlow redGreen(&arches, {RGB::Red, RGB::Green});
     animator.set(GREETINGS, &redGreen);
+    //
+    // On the nights of Hanukkah, while the tree shows the menorah: blue and
+    // white, glowing.
+    ArchGlow blueWhite(&arches, {RGB(0, 60, 255), RGB::White});
+    animator.setHanukkah(&blueWhite);
 
     //
     // Citgo: a green glow, like the green round the MegaTree's Citgo sign.
