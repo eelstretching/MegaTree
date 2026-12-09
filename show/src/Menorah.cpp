@@ -77,8 +77,12 @@ void Menorah::drawStand() {
     }
     //
     // Four pairs of arms, each a half ellipse from the stem up to a pair of
-    // candles. On each strand an arm fills from its own height up to where
-    // it is on the next strand out, so it's a line rather than dots.
+    // candles. On each strand an arm fills from where it was on the next
+    // strand in up to its own height, so it's a line rather than dots, and
+    // the steep end of the curve is drawn on the candle's own strand: each
+    // candle stands on a gold upright instead of a single pixel, so it sits
+    // on the menorah even on the strands at the sides, which the street sees
+    // edge on.
     for (int k = 1; k <= 4; k++) {
         int reach = k * kSpacing;
         float depth = (float)(reach * kArmDepthPerStrand);
@@ -87,11 +91,8 @@ void Menorah::drawStand() {
             return kArmTopX - (int)lroundf(depth * sqrtf(1 - r * r));
         };
         for (int d = 0; d <= reach; d++) {
-            int from = armX(d);
-            int to = d < reach ? armX(d + 1) : from;
-            if (to < from) {
-                to = from;
-            }
+            int to = armX(d);
+            int from = d > 0 ? armX(d - 1) : to;
             for (int x = from; x <= to; x++) {
                 canvas->set(x, c - d, kGold);
                 canvas->set(x, c + d, kGold);
