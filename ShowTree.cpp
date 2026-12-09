@@ -32,6 +32,8 @@
 #include "SantaFlight.h"
 #include "Sprinkle.h"
 #include "ColorWipe.h"
+#include "FreshColors.h"
+#include "LeapColors.h"
 #include "ShowDirector.h"
 #include "ShowTime.h"
 #include "ShowTreeAnimator.h"
@@ -120,8 +122,6 @@ int main() {
         RGB::White,
         RGB(213, 181, 52),  // Gold
     });
-    uint8_t rColors[] = {0};
-    uint8_t gColors[] = {1};
     uint8_t rwColors[] = {0, 3};
     uint8_t rgwColors[] = {0, 1, 3};
     uint8_t goldColors[] = {4};
@@ -175,30 +175,47 @@ int main() {
     tree.set(ICICLES, &icicles);
 
     //
-    // Leap: red and green spirals winding up and down the tree while the
-    // ball leaps along the arches.
-    // Each spiral is a band 20 pixels deep that climbs one pixel per strand
-    // across all 32 strands.
-    Spiral spiralRed(&canvas, &xmasColors, 100, 0, 1, rColors, 20, NUM_STRIPS);
-    spiralRed.setDirection(Direction::UP);
-    Spiral spiralGreen(&canvas, &xmasColors, 0, canvas.getHeight() - 1, 1,
-                       gColors, 20, NUM_STRIPS);
-    spiralGreen.setDirection(Direction::DOWN);
-    MultiAnimation spirals(&canvas, &xmasColors);
-    spirals.add(&spiralRed);
-    spirals.add(&spiralGreen);
-    tree.set(LEAP, &spirals);
+    // Leap and Leap2 take fresh colors every time they play
+    // (show/include/LeapColors.h): a few Christmas colors at random, led by
+    // red or green, or now and then a rainbow, the same pick on every prop.
+    // W shows the rainbow now.
+    LeapColors leapColors(&director);
+    uint8_t leapSlots[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                           10, 11, 12, 13, 14, 15, 16, 17, 18, 19};
 
     //
-    // Leap2: red, green, white and gold stripes. First 30 s of stripes two
-    // strands wide turning round the tree (each color 4 times across the 32
-    // strands), then 30 s of bands 10 pixels deep running up it.
-    uint8_t leap2Colors[] = {0, 1, 3, 4};
-    RotatingRows leap2Rows(&canvas, &xmasColors, 4, leap2Colors, 2);
+    // Leap: two spirals winding up and down the tree while the ball leaps
+    // along the arches, the first two picked colors (red and green, say), or
+    // a rainbow each.
+    // Each spiral is a band 20 pixels deep that climbs one pixel per strand
+    // across all 32 strands, its color in 8 steps of 4 strands (all one
+    // color but in a rainbow).
+    Spiral spiralUp(&canvas, leapColors.solid(8, 0), 100, 0, 8, leapSlots, 20,
+                    NUM_STRIPS);
+    spiralUp.setDirection(Direction::UP);
+    Spiral spiralDown(&canvas, leapColors.solid(8, 1), 0,
+                      canvas.getHeight() - 1, 8, leapSlots, 20, NUM_STRIPS);
+    spiralDown.setDirection(Direction::DOWN);
+    MultiAnimation spirals(&canvas, nullptr);
+    spirals.add(&spiralUp);
+    spirals.add(&spiralDown);
+    FreshColors leap(&canvas, &leapColors, &spirals);
+    tree.set(LEAP, &leap);
+
+    //
+    // Leap2: stripes in four picked colors (red, green, white and gold, say).
+    // First 30 s of stripes two strands wide turning round the tree (each
+    // color 4 times across the 32 strands, or one rainbow across them), then
+    // 30 s of bands 10 pixels deep running up it (each color 5 times up the
+    // 200 pixels, or one rainbow up them).
+    RotatingRows leap2Rows(&canvas, leapColors.cycle(16, {4}), 16, leapSlots,
+                           2);
     leap2Rows.setFPS(8);
-    RotatingColumns leap2Bands(&canvas, &xmasColors, 4, leap2Colors, 10);
+    RotatingColumns leap2Bands(&canvas, leapColors.cycle(20, {4}), 20,
+                               leapSlots, 10);
     leap2Bands.setFPS(20);
-    TakeTurns leap2(&canvas, &leap2Rows, &leap2Bands, 30);
+    TakeTurns leap2Turns(&canvas, &leap2Rows, &leap2Bands, 30);
+    FreshColors leap2(&canvas, &leapColors, &leap2Turns);
     tree.set(LEAP2, &leap2);
 
     //
@@ -284,8 +301,10 @@ int main() {
     uint8_t whiteColors[] = {3};
     ColorWipe whiteWipe(&topper, &xmasColors, 1, whiteColors, 45, 45);
     star.set(ICICLES, &whiteWipe);
-    uint8_t pinwheelColors[] = {0, 1, 3, 4};
-    Pinwheel pinwheel(&topper, &xmasColors, 4, pinwheelColors, 5, 0, 2);
+    // Leap and Leap2: a pinwheel of five blades in the tree's picked colors,
+    // or the rainbow.
+    Pinwheel pinwheel(&topper, leapColors.cycle(5, {4}), 5, leapSlots, 5, 0,
+                      2);
     star.set(LEAP, &pinwheel);
     star.set(LEAP2, &pinwheel);
     Pinwheel peppermint(&topper, &xmasColors, 2, rwColors, 10, 96, -2);
