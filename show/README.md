@@ -192,6 +192,32 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `V` | The showcase reel on this prop alone, from the next whole minute (`show/reel.py` does every prop at once). `N` stops it. |
 | `F` | MegaTree only: Santa's sleigh and reindeer fly across the tree now, over Hearth. Out of step until `N`. In the show they fly over Hearth at 1:00, 3:00 and 5:00 (`SANTA_FIRST_S`, `SANTA_EVERY_S` in ShowTree.cpp). |
 
+### The same commands over WiFi
+
+WiFi builds also take every command above over the network, on TCP port 4244,
+so there's no need to walk out to a prop with a laptop. `show/cmd.py` wraps
+them, and sends to every prop at the same moment (so `scene`, `rainbow` and
+the rest keep the props together when sent to all):
+
+```sh
+show/cmd.py status              # S on every prop
+show/cmd.py status tree         # just the tree (tree, arches1, arches2, mini, all)
+show/cmd.py scene 3             # G 3 everywhere
+show/cmd.py rainbow 2           # W 2 everywhere
+show/cmd.py normal              # N everywhere
+show/cmd.py santa               # F (defaults to the tree)
+show/cmd.py ruler 25            # R 25 (defaults to the tree); ruler off
+show/cmd.py log arches2         # L
+show/cmd.py raw "M 3" tree      # any command as typed on the serial port
+show/cmd.py shell tree          # type at one prop like a serial terminal
+show/cmd.py status --ip tree=192.168.1.157   # if showtree.local doesn't resolve
+```
+
+`show/cmd.py -h` lists them all. By hand, `nc showtree.local 4244` gives a
+`showtree> ` prompt; `quit` leaves. One connection per prop at a time (a
+second is told the prop is busy), and an idle one is closed after 10 minutes.
+Commands that change the show go in the prop's log (`L`), with who sent them.
+
 Each prop also prints a status line at every scene change and once a minute.
 The "NTP moved the clock" figure is roughly how far the DS3231 drifted since
 the last sync.

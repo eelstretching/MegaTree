@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "ShowLog.h"
+#include "ShowRemote.h"
 #include "ShowSchedule.h"
 #include "ds3231.hpp"
 #include "hardware/gpio.h"
@@ -745,6 +746,7 @@ static void wifiCameUp() {
     cyw43_wifi_pm(&cyw43_state, CYW43_NONE_PM);
     tlog("Time: on WiFi\n");
     cueStart();
+    RemoteCommands::start();
 }
 
 //
@@ -1279,6 +1281,8 @@ static void core1Main() {
             at("OTA poll");
             otaPoll(up);
 #endif
+            at("WiFi commands");
+            RemoteCommands::poll();
             if (up && (now >= nextNtp || ntpWanted)) {
                 ntpWanted = false;
                 int64_t offset, rtt;
@@ -1380,6 +1384,7 @@ void TimeService::printHealth() {
 void TimeService::start() {
     critical_section_init(&lock);
     ShowLog::init();
+    RemoteCommands::init();
     //
     // Read and clear at once: only a stuck-core reboot sets it, so any other
     // reboot after this one (a USB load, a push, a power cut) starts at 0.
