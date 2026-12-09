@@ -139,8 +139,9 @@ function(show_ota target name)
     pico_add_extra_outputs(${target}_ota)
 endfunction()
 
-# The Swirl scene's band colors, shared by the trees and the arches.
-add_library(ShowBands src/BandColors.cpp)
+# The Swirl scene's band colors and the Leap scenes' fresh colors, shared by
+# the trees and the arches.
+add_library(ShowBands src/BandColors.cpp src/LeapColors.cpp)
 target_link_libraries(ShowBands PUBLIC Show PicoLEDs)
 target_compile_options(ShowBands PRIVATE -Wall -Wextra)
 

@@ -222,6 +222,8 @@ void ShowDirector::printHelp() {
                kScenes[santaScene].name);
     }
     printf("  C    the Citgo scene now (out of step until N)\n");
+    printf("  W    Leap now, in rainbow colors (W 2: Leap2), out of step\n"
+           "       until N (about one Leap in 4 is a rainbow anyway)\n");
     printf("  V    the showcase reel, every scene short (%lu s round), on\n"
            "       this prop alone from the next whole minute; show/reel.py\n"
            "       starts it on every prop at once; N stops it\n",
@@ -356,6 +358,16 @@ void ShowDirector::command(const char* cmd) {
             printf("Going to Citgo (out of step with the other props until "
                    "N)\n");
             break;
+        case 'W':
+        case 'w': {
+            bool two = atoi(cmd + 1) == 2;
+            leapRainbow = true;
+            goToScene(two ? LEAP2 : LEAP);
+            printf("Going to %s, rainbow (out of step with the other props "
+                   "until N)\n",
+                   two ? "Leap2" : "Leap");
+            break;
+        }
         case 'V':
         case 'v': {
             //
@@ -384,6 +396,7 @@ void ShowDirector::command(const char* cmd) {
             clock.setTestOffsetUs(0);
             alwaysOn = false;
             nightOverride = 0;
+            leapRainbow = false;
             printf("Back to normal\n");
             break;
         case 'T':

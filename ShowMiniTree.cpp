@@ -29,6 +29,8 @@
 #include "PointChase.h"
 #include "RingChase.h"
 #include "ColorWipe.h"
+#include "FreshColors.h"
+#include "LeapColors.h"
 #include "RotatingColumns.h"
 #include "RotatingRows.h"
 #include "ShowDirector.h"
@@ -107,7 +109,6 @@ int main() {
         RGB::White,
         RGB(213, 181, 52),  // Gold
     });
-    uint8_t rgColors[] = {0, 1};
     uint8_t rwColors[] = {0, 3};
     uint8_t rgwColors[] = {0, 1, 3};
     uint8_t goldColors[] = {4};
@@ -145,16 +146,29 @@ int main() {
     tree.set(ICICLES, &icicles);
 
     //
-    // Leap: red and green columns running up the tree.
-    RotatingColumns columns(&canvas, &xmasColors, 2, rgColors, 5);
-    columns.setFPS(10);
-    tree.set(LEAP, &columns);
+    // Leap and Leap2 take fresh colors every time they play, like the
+    // MegaTree's (show/include/LeapColors.h): a few Christmas colors at
+    // random, led by red or green, or now and then a rainbow. W shows the
+    // rainbow now.
+    LeapColors leapColors(&director);
+    uint8_t leapSlots[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 
     //
-    // Leap2: red and green rows rotation around the tree.
-    RotatingRows rows(&canvas, &xmasColors, 2, rgColors, 5);
+    // Leap: columns running up the tree in two picked colors (red and green,
+    // say), 5 pixels each, or one rainbow up the 50.
+    RotatingColumns columns(&canvas, leapColors.cycle(10, {2}), 10, leapSlots,
+                            5);
+    columns.setFPS(10);
+    FreshColors leap(&canvas, &leapColors, &columns);
+    tree.set(LEAP, &leap);
+
+    //
+    // Leap2: rows rotating round the tree in two or three picked colors, or
+    // the rainbow, 5 columns each.
+    RotatingRows rows(&canvas, leapColors.cycle(6, {2, 3}), 6, leapSlots, 5);
     rows.setFPS(10);
-    tree.set(LEAP2, &rows);
+    FreshColors leap2(&canvas, &leapColors, &rows);
+    tree.set(LEAP2, &leap2);
 
     //
     // Candy cane: a slow red and white marquee.
@@ -217,8 +231,10 @@ int main() {
     uint8_t whiteColors[] = {3};
     ColorWipe whiteWipe(&topper, &xmasColors, 1, whiteColors, 45, 45);
     star.set(ICICLES, &whiteWipe);
-    uint8_t pinwheelColors[] = {0, 1, 3, 4};
-    Pinwheel pinwheel(&topper, &xmasColors, 4, pinwheelColors, 5, 0, 2);
+    // Leap and Leap2: a pinwheel of five blades in the tree's picked colors,
+    // or the rainbow.
+    Pinwheel pinwheel(&topper, leapColors.cycle(5, {4}), 5, leapSlots, 5, 0,
+                      2);
     star.set(LEAP, &pinwheel);
     star.set(LEAP2, &pinwheel);
     Pinwheel peppermint(&topper, &xmasColors, 2, rwColors, 10, 96, -2);

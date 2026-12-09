@@ -27,6 +27,8 @@
 ///   F     (Props with Santa: the MegaTree.) Santa and his reindeer fly
 ///         across now, in Santa's scene (out of step until N).
 ///   C     Go to the Citgo scene now, like G with its number.
+///   W [2] Go to Leap (or Leap2) now, in rainbow colors (see LeapColors),
+///         out of step until N.
 ///   V     The showcase reel (kReel) on this prop alone, from the next whole
 ///         minute. show/reel.py starts it on every prop at once, over WiFi.
 ///         N stops it; it stops itself after 30 minutes.
@@ -67,6 +69,7 @@ class ShowDirector {
 
     // The ruler: how many pixels it lights (0 for off), and when it switches
     // itself off (on this board's own clock, time_us_64()).
+    bool leapRainbow = false;
     bool hasRuler = false;
     int rulerPx = 0;
     uint64_t rulerEndUs = 0;
@@ -121,6 +124,10 @@ class ShowDirector {
     void poll();
 
     void printStatus();
+
+    /// @brief Whether W asked for the Leap scenes in rainbow colors (until
+    /// N).
+    bool rainbowLeap() const { return leapRainbow; }
 
     /// @brief Says this prop draws the ruler, which turns on the R command.
     void enableRuler() { hasRuler = true; }

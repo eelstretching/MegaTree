@@ -18,8 +18,8 @@ minutes into a loop, at the end of Hearth.
 | 6 | Classic | 3 min | ClassicLights multicolor slo-glo | slow RingChase | ArchGlow, warm white | ClassicLights multicolor twinkle |
 | 9 | Swirl | 4 min | SweepingBands: red and white, then red and green | red, green and white Pinwheel | ArchBands, same colors | SweepingBands |
 | 13 | Icicles | 3 min | Icicles | white ColorWipe | FillWipe, white and ice blue | Icicles |
-| 16 | Leap | 1 min | red and green spirals | Pinwheel | Leap, arch 1 to 6 across both controllers | red and green RotatingColumns |
-| 17 | Leap2 | 1 min | RotatingRows then RotatingColumns | Pinwheel | Leap | red and green RotatingRows |
+| 16 | Leap | 1 min | two spirals, picked colors* | Pinwheel, picked colors* | Leap, arch 1 to 6 across both controllers, picked colors* | RotatingColumns, picked colors* |
+| 17 | Leap2 | 1 min | RotatingRows then RotatingColumns, picked colors* | Pinwheel, picked colors* | Leap, picked colors* | RotatingRows, picked colors* |
 | 18 | Candy cane | 2 min | red and white Marquees | Peppermint | ArchRise, red and white | red and white Marquees |
 | 20 | Greetings | 2 min | TreeGreetings | gold PointChase | ArchGlow, red and green | red and green TwinkleFox |
 | 22 | Citgo | 2 min | Boston's Citgo sign on green with twinkles (CitgoScene) | red, white and blue Pinwheel | ArchGlow, green | warm twinkles on green |
@@ -29,6 +29,16 @@ number of color sets, each two or more colors that the bands take in turn
 (`{RGB::Red, RGB::Green, RGB::White}` for three), playing 2 minutes each and
 easing into each other. How many bands, how far they wind and how fast they
 turn are `SweepingBands::Shape`, set in ShowTree.cpp and ShowMiniTree.cpp.
+
+\* Leap and Leap2 pick fresh colors every time they play
+(`include/LeapColors.h`), the way last year's tree's RotRandRows did: a few
+different colors at random from red, green, white, gold and ice blue, always
+led by red or green (the spirals take the first two, the stripes and the star
+four, the arches and the mini tree two or three). One run in four is a
+rainbow instead, on every prop at once. The pick comes from the time the scene
+started, so every prop (and a prop that reboots mid-scene) makes the same one,
+and both arch controllers agree on the ball's colors. Each prop prints its
+pick on serial (`Leap colors: ...`); `W` shows a rainbow Leap now.
 
 On the eight nights of Hanukkah (4 to 11 December 2026, by the local date,
 since the show starts after sundown) the MegaTree shows a menorah in place of
@@ -177,6 +187,7 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `M` | Hanukkah's scene now, the menorah with tonight's candles (all 8 if it isn't Hanukkah), blue and white on the arches and star. Out of step until `N`. |
 | `M n` | The same with n candles (1-8). Until `N`, every Hanukkah scene lights n, so `A` then `M 3` shows night 3 each time round. |
 | `C` | The Citgo scene now (any prop). Out of step until `N`. |
+| `W` / `W 2` | Leap (or Leap2) now, in rainbow colors (any prop). Out of step until `N`. |
 | `R n` | (MegaTree) The ruler: the bottom n pixels of every strand in blocks of 5, for counting the ones on the ground (`show/ruler.py` does it over WiFi). `R` stops it. |
 | `V` | The showcase reel on this prop alone, from the next whole minute (`show/reel.py` does every prop at once). `N` stops it. |
 | `F` | MegaTree only: Santa's sleigh and reindeer fly across the tree now, over Hearth. Out of step until `N`. In the show they fly over Hearth at 1:00, 3:00 and 5:00 (`SANTA_FIRST_S`, `SANTA_EVERY_S` in ShowTree.cpp). |

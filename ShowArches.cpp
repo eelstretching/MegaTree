@@ -26,7 +26,9 @@
 #include "ArchSet.h"
 #include "ArrayColorMap.h"
 #include "FillWipe.h"
+#include "FreshArchColors.h"
 #include "Leap.h"
+#include "LeapColors.h"
 #include "ShowArchAnimator.h"
 #include "ShowDirector.h"
 #include "ShowTime.h"
@@ -110,7 +112,6 @@ int main() {
         RGB(213, 181, 52),  // Gold
         RGB(120, 190, 255),  // Ice blue
     });
-    uint8_t rgColors[] = {0, 1};
     uint8_t rwColors[] = {0, 3};
     uint8_t iceColors[] = {3, 5};
 
@@ -142,9 +143,16 @@ int main() {
     animator.set(ICICLES, &iceWipe);
 
     //
-    // Leap: the showpiece, a red and green ball leaping from arch 1 to arch
-    // 6, across both controllers.
-    Leap leap(&arches, &xmasColors, 2, rgColors, 12, 60);
+    // Leap: the showpiece, a ball leaping from arch 1 to arch 6, across both
+    // controllers, changing color at each arch. Its colors are fresh every
+    // time Leap or Leap2 plays (show/include/LeapColors.h): two or three
+    // Christmas colors at random, led by red or green, or now and then the
+    // rainbow, one color per arch. Both controllers (and the trees) make the
+    // same pick. W shows the rainbow now.
+    LeapColors leapColors(&director);
+    uint8_t leapSlots[] = {0, 1, 2, 3, 4, 5};
+    Leap ball(&arches, leapColors.cycle(6, {2, 3}), 6, leapSlots, 12, 60);
+    FreshArchColors leap(&arches, &leapColors, &ball);
     animator.set(LEAP, &leap);
     // Leap2: the ball leaps along the row again.
     animator.set(LEAP2, &leap);
