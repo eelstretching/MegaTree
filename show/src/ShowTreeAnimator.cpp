@@ -64,6 +64,34 @@ void ShowTreeAnimator::drawRuler(int pixels) {
     }
 }
 
+void ShowTreeAnimator::drawStrandTest(int mode) {
+    //
+    // Every strand its whole length, red, green, blue, red, ... from the
+    // left, so a strand carrying its neighbor's data shows up as two of a
+    // color side by side. The first strand of each 8 (each output board) gets
+    // a white band halfway up to count by. Or one strand alone, white.
+    static const RGB colors[] = {RGB(255, 0, 0), RGB(0, 255, 0),
+                                 RGB(0, 0, 255)};
+    canvas->clear();
+    int w = canvas->getWidth();
+    int rows = canvas->getHeight();
+    for (int y = 0; y < rows; y++) {
+        int s = y / rowsPerStrand;
+        if (mode > 0) {
+            if (s == mode - 1) {
+                canvas->fillRow(y, RGB(255, 255, 255));
+            }
+            continue;
+        }
+        canvas->fillRow(y, colors[s % 3]);
+        if (s % 8 == 0 && rowsPerStrand == 1) {
+            for (int x = w / 2 - 5; x < w / 2 + 5; x++) {
+                canvas->set(x, y, RGB(255, 255, 255));
+            }
+        }
+    }
+}
+
 bool ShowTreeAnimator::step() {
     uint64_t now = clockUs();
     frameTime = now - now % usPerFrame;
@@ -107,12 +135,16 @@ bool ShowTreeAnimator::step() {
             topper->start(pos.scene, night > 0);
         }
     }
-    if (director.ruler() > 0) {
+    if (director.ruler() > 0 || director.strandColors() != 0) {
         //
-        // The ruler, for counting the pixels on the ground, whatever the
-        // show's doing: when it goes off, the director starts the scene
-        // again.
-        drawRuler(director.ruler());
+        // The ruler, for counting the pixels on the ground, or the strand
+        // colors, whatever the show's doing: when it goes off, the director
+        // starts the scene again.
+        if (director.strandColors() != 0) {
+            drawStrandTest(director.strandColors());
+        } else {
+            drawRuler(director.ruler());
+        }
         stepWatch.finish();
         canvas->setBrightness(brightness);
         showWatch.start();

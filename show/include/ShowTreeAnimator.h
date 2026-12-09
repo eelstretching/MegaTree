@@ -69,6 +69,10 @@ class ShowTreeAnimator : public Animator {
     /// @brief Draws the ruler (see ShowDirector's R command).
     void drawRuler(int pixels);
 
+    /// @brief Draws the strand colors (see ShowDirector's O command).
+    void drawStrandTest(int mode);
+    int rowsPerStrand = 1;
+
    public:
     /// @param canvas the tree
     /// @param director where the show is
@@ -78,6 +82,15 @@ class ShowTreeAnimator : public Animator {
                      uint8_t brightness, int fps = kDefaultFPS)
         : Animator(canvas, fps), director(director), brightness(brightness) {
         director.enableRuler();
+        director.enableStrandTest(canvas->getHeight());
+    }
+
+    /// @brief For a canvas that folds each strand into several rows (the
+    /// mini tree's zig-zag of four 50s): how many rows make one strand, for
+    /// the strand colors.
+    void setRowsPerStrand(int rows) {
+        rowsPerStrand = rows > 0 ? rows : 1;
+        director.enableStrandTest(canvas->getHeight() / rowsPerStrand);
     }
 
     /// @brief Says what the tree shows in a scene. Leave a scene unset to

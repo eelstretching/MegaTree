@@ -36,6 +36,14 @@
 ///         every strand, in blocks of 5, to count how many lie on the
 ///         ground. R or R 0 stops it; it stops itself after 20 minutes.
 ///         show/ruler.py does the same over WiFi.
+///   O     (Props with a ruler.) Strand colors: every strand lit red, green,
+///         blue, red, ... from the left, so a strand showing its neighbor's
+///         colors (a duplicate) breaks the pattern; the first strand of each
+///         8 (each output board) has a white band halfway up. Prints which
+///         strand is which color.
+///   O n   Strand n (from 1) alone, white, everything else dark.
+///   O off Back to the show. N stops it too; it stops itself after 20
+///         minutes.
 namespace show {
 
 class ShowDirector {
@@ -74,6 +82,16 @@ class ShowDirector {
     int rulerPx = 0;
     uint64_t rulerEndUs = 0;
     void setRuler(int pixels, const char* from);
+
+    // The strand colors (O): 0 for off, -1 for every strand red, green,
+    // blue, ..., or a strand number (from 1) to light that strand alone. When
+    // it switches itself off, on time_us_64().
+    int strandCount = 0;
+    int rowsPerStrand = 1;
+    int strandTest = 0;
+    uint64_t strandTestEndUs = 0;
+    void setStrandTest(int mode, const char* from);
+    void printStrandColors();
 
     void startReel(int64_t startUs, const char* from);
     void stopReel(const char* why);
@@ -131,6 +149,14 @@ class ShowDirector {
 
     /// @brief Says this prop draws the ruler, which turns on the R command.
     void enableRuler() { hasRuler = true; }
+
+    /// @brief Says how many strands this prop has, which turns on the O
+    /// command (strand colors).
+    void enableStrandTest(int strands) { strandCount = strands; }
+
+    /// @brief What the O command asked for: 0 for off, -1 for every strand
+    /// red, green, blue, ..., or a strand number (from 1) to light alone.
+    int strandColors() { return strandTest; }
 
     /// @brief How many pixels at the bottom of each strand the ruler lights,
     /// or 0 if it's off.

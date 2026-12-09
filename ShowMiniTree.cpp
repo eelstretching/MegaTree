@@ -116,6 +116,7 @@ int main() {
 
     ShowDirector director;
     ShowTreeAnimator tree(&canvas, director, BRIGHTNESS, FPS);
+    tree.setRowsPerStrand(STRAND_LEN / COLUMN_LEN);
 
     //
     // Hearth: gentle multicolor twinkles, with a few extra purple ones (Lisa's
