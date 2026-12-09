@@ -5,6 +5,7 @@
 
 #include "pico/stdlib.h"
 #include "ShowLog.h"
+#include "ShowRemote.h"
 
 namespace show {
 
@@ -234,6 +235,11 @@ void ShowDirector::printHelp() {
                "       ground; R stops it; show/ruler.py does it over WiFi\n");
     }
     printf("  ?    this help\n");
+#if SHOW_WIFI
+    printf("Over WiFi too: show/cmd.py, or nc %s.local %u\n",
+           TimeService::hostName()[0] ? TimeService::hostName() : "<prop>",
+           (unsigned)RemoteCommands::kPort);
+#endif
     printf("Show hours: %02d:%02d to %02d:%02d local (UTC%+d), dark otherwise\n",
            (int)(hours.startMinute / 60), (int)(hours.startMinute % 60),
            (int)(hours.endMinute / 60), (int)(hours.endMinute % 60),
@@ -412,6 +418,13 @@ void ShowDirector::command(const char* cmd) {
 }
 
 void ShowDirector::poll() {
+    //
+    // A command over WiFi (show/cmd.py), at most one a frame.
+    char cmd[sizeof line];
+    if (RemoteCommands::take(cmd, sizeof cmd)) {
+        command(cmd);
+        RemoteCommands::done();
+    }
     while (true) {
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT || c < 0) {

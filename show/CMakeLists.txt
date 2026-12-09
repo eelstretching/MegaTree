@@ -28,7 +28,7 @@ add_library(ShowSchedule src/ShowSchedule.cpp)
 target_include_directories(ShowSchedule PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
 
 # Time keeping and the director.
-add_library(Show src/ShowTime.cpp src/ShowDirector.cpp src/ShowLog.cpp)
+add_library(Show src/ShowTime.cpp src/ShowDirector.cpp src/ShowLog.cpp src/ShowRemote.cpp)
 target_compile_options(Show PRIVATE -Wall -Wextra)
 if(NOT SHOW_RTC)
     target_compile_definitions(Show PRIVATE SHOW_NO_RTC=1)
