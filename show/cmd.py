@@ -27,12 +27,15 @@ prop's own help):
     reel            [V]    the showcase reel from the next whole minute
                            (show/reel.py starts it with a lead time and a clock check)
     ruler N|off     [R N]  light the bottom N pixels of each strand (tree only)
+    strands [N|off] [O]    every strand red, green, blue, ... from the left, to
+                           spot a duplicated strand; N lights strand N alone,
+                           white; off goes back to the show (tree only)
     help            [?]    the prop's list of commands
     raw "CMD"              any command at all
     shell                  an interactive session with one prop (quit to leave)
 
-Props: tree, arches1, arches2, mini, or all (the default, except santa and
-ruler, which default to the tree). Commands go to every prop at the same
+Props: tree, arches1, arches2, mini, or all (the default, except santa,
+ruler and strands, which default to the tree). Commands go to every prop at the same
 moment, so ones that put a prop out of step (scene, rainbow, citgo, ...)
 keep them together when sent to all.
 
@@ -70,6 +73,7 @@ COMMANDS = {
     "rainbow": ("W", 1, None),
     "reel": ("V", 0, None),
     "ruler": ("R", 1, ["tree"]),
+    "strands": ("O", 1, ["tree"]),
     "help": ("?", 0, None),
 }
 
@@ -243,11 +247,16 @@ def main():
             if not extra:
                 ap.error("ruler wants a number of pixels, or off")
             arg = "" if extra[0] == "off" else extra[0]
+        elif name == "strands":
+            # O, O n, or O off: the firmware takes off as a word.
+            arg = extra[0] if extra else ""
+            if arg and arg != "off" and not arg.isdigit():
+                ap.error("strands takes a strand number, off, or nothing")
         elif name == "scene" and not extra:
             ap.error("scene wants a scene number (show/cmd.py help tree lists them)")
         else:
             arg = extra[0] if extra else ""
-        if arg and not arg.isdigit():
+        if arg and arg != "off" and not arg.isdigit():
             ap.error(f"{name} wants a number, not {arg}")
         line = f"{letter} {arg}".strip()
         props = props or default_props or list(PROPS)

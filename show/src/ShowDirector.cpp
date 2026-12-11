@@ -24,10 +24,16 @@ bool ShowDirector::update(uint64_t frameUs) {
     }
     int px;
     if (TimeService::takeRulerCue(px) && hasRuler) {
+        if (px > 0 && strandTest != 0) {
+            setStrandTest(0, "show/ruler.py");
+        }
         setRuler(px, "show/ruler.py");
     }
     if (rulerPx > 0 && time_us_64() >= rulerEndUs) {
         setRuler(0, "20 minutes are up");
+    }
+    if (strandTest != 0 && time_us_64() >= strandTestEndUs) {
+        setStrandTest(0, "20 minutes are up");
     }
     reelPlaying = reel && (int64_t)frameUs >= reelStartUs;
     pos = reelPlaying ? locateReel((int64_t)frameUs, reelStartUs)
@@ -111,6 +117,65 @@ void ShowDirector::setRuler(int pixels, const char* from) {
         wasOn = false;
     }
     rulerPx = pixels;
+}
+
+// The strand colors, by strand number from 0: red, green, blue, ...
+static const char* const kStrandColorNames[] = {"red", "green", "blue"};
+
+void ShowDirector::setStrandTest(int mode, const char* from) {
+    if (mode != 0) {
+        strandTestEndUs = time_us_64() + 20 * 60 * 1000000ull;
+        if (rulerPx > 0) {
+            rulerPx = 0;
+        }
+    }
+    if (mode == strandTest) {
+        if (mode == -1) {
+            printStrandColors();
+        }
+        return;
+    }
+    strandTest = mode;
+    if (mode == -1) {
+        showLog("Strands: every strand red, green, blue, ... (%s), for 20 "
+                "minutes or O off",
+                from);
+        printStrandColors();
+    } else if (mode > 0) {
+        showLog("Strands: strand %d alone, white (%s), for 20 minutes or O "
+                "off",
+                mode, from);
+        printf(">>> STRAND %d ALONE (output board %d, terminal %d)\n", mode,
+               (mode - 1) / 8 + 1, (mode - 1) % 8 + 1);
+        printf("If a second strand lights too, it's getting strand %d's data.\n",
+               mode);
+    } else {
+        showLog("Strands: off (%s); back to the show", from);
+        //
+        // Start whatever scene is on again, since the test drew over it.
+        scene = -1;
+        wasOn = false;
+    }
+}
+
+void ShowDirector::printStrandColors() {
+    printf("Strand colors, from the left as seen from the street (output "
+           "board, terminal):\n");
+    for (int s = 0; s < strandCount; s++) {
+        if (s % 8 == 0) {
+            printf("  board %d:", s / 8 + 1);
+        }
+        printf(" %2d %-5s", s + 1, kStrandColorNames[s % 3]);
+        if (s % 8 == 7 || s == strandCount - 1) {
+            printf("\n");
+        }
+    }
+    if (strandCount > 8) {
+        printf("Strands 1, 9, 17, ... (the first on each board) have a white "
+               "band halfway up.\n");
+    }
+    printf("Two neighbors the same color: the right one is showing the left "
+           "one's data.\n");
 }
 
 void ShowDirector::stopReel(const char* why) {
@@ -233,6 +298,14 @@ void ShowDirector::printHelp() {
         printf("  R n  light the bottom n pixels of every strand in blocks of 5\n"
                "       (red, white, green, white, ...) to count the ones on the\n"
                "       ground; R stops it; show/ruler.py does it over WiFi\n");
+    }
+    if (strandCount > 0) {
+        printf("  O    strand colors: every strand red, green, blue, ... from\n"
+               "       the left, so a duplicated strand shows as two of a\n"
+               "       color side by side; prints which strand is which\n");
+        printf("  O n  strand n (1-%d) alone, in white; O off (or N) stops\n"
+               "       either; they stop themselves after 20 minutes\n",
+               strandCount);
     }
     printf("  ?    this help\n");
 #if SHOW_WIFI
@@ -392,8 +465,37 @@ void ShowDirector::command(const char* cmd) {
                 printHelp();
                 break;
             }
+            if (strandTest != 0) {
+                setStrandTest(0, "R");
+            }
             setRuler(atoi(cmd + 1), "R");
             break;
+        case 'O':
+        case 'o': {
+            if (strandCount == 0) {
+                printHelp();
+                break;
+            }
+            const char* arg = cmd + 1;
+            while (*arg == ' ') {
+                arg++;
+            }
+            if (*arg == 0) {
+                setStrandTest(-1, "O");
+            } else if (*arg == 'o' || *arg == 'O' || *arg == '0') {
+                setStrandTest(0, "O off");
+            } else {
+                int n = atoi(arg);
+                if (n < 1 || n > strandCount) {
+                    printf("O n needs a strand number from 1 to %d (O alone "
+                           "for the colors, O off to stop)\n",
+                           strandCount);
+                    break;
+                }
+                setStrandTest(n, "O n");
+            }
+            break;
+        }
         case 'N':
         case 'n':
             if (reel) {
@@ -403,6 +505,9 @@ void ShowDirector::command(const char* cmd) {
             alwaysOn = false;
             nightOverride = 0;
             leapRainbow = false;
+            if (strandTest != 0) {
+                setStrandTest(0, "N");
+            }
             printf("Back to normal\n");
             break;
         case 'T':
