@@ -12,7 +12,8 @@
 //
 // Over USB serial: S status, A run all the time (daytime testing), G n go to
 // scene n, N back to normal, T NTP now, M [n] menorah now (with n candles),
-// F Santa and his reindeer fly across now, C the Citgo sign now.
+// F Santa and his reindeer fly across now, C the Citgo sign now, H Santa's
+// face now.
 #include <stdio.h>
 
 #include <vector>
@@ -29,6 +30,7 @@
 #include "RingChase.h"
 #include "RotatingColumns.h"
 #include "RotatingRows.h"
+#include "SantaFaceScene.h"
 #include "SantaFlight.h"
 #include "Sprinkle.h"
 #include "ColorWipe.h"
@@ -267,6 +269,26 @@ int main() {
     CitgoScene citgo(&canvas, &citgoTwinkles);
     tree.set(CITGO, &citgo);
 
+    //
+    // Santa's face takes turns with the Citgo sign: Santa the first time
+    // round each night (4:30), Citgo the next, and so on. A red hat with a
+    // white trim and a pompom flopped over to the right, big red nose, rosy
+    // cheeks and a white beard, on a snowy night of white, ice blue and warm
+    // white twinkles on dark blue. It's big, to read from the street, so it
+    // moves in place: the pompom shimmers, the nose glows, he winks, and
+    // now and then he laughs, bouncing three times with his mouth open
+    // (show/include/SantaFace.h). H shows it now.
+    ArrayColorMap snowColors({
+        RGB(255, 255, 255),  // White
+        RGB(150, 190, 255),  // Ice blue
+        RGB(255, 190, 110),  // Warm white
+    });
+    TwinkleFox snowTwinkles(&canvas, 3, 4);
+    snowTwinkles.addPalette(&snowColors);
+    snowTwinkles.setBackground(RGB(0, 8, 45));
+    SantaFaceScene santaFace(&canvas, &snowTwinkles);
+    tree.setSantaFace(&santaFace);
+
 #if SHOW_TOPPER
     //
     // HolidayCoro's 24" 3 row star: rings of 20, 30 and 40 nodes, innermost
@@ -321,6 +343,10 @@ int main() {
     uint8_t rwbColors[] = {0, 3, 2};
     Pinwheel citgoStar(&topper, &xmasColors, 3, rwbColors, 6, 96, -1);
     star.set(CITGO, &citgoStar);
+    // Santa's face: a slow red and white chase round the rings, like his
+    // hat.
+    RingChase santaFaceStar(&topper, &xmasColors, 2, rwColors, 273);
+    star.setSantaFace(&santaFaceStar);
     tree.setTopper(&star);
 #endif
 

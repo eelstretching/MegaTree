@@ -22,6 +22,7 @@ class ShowTopper {
     TopperAnimation* scenes[NUM_SCENES] = {};
     TopperAnimation* current = nullptr;
     TopperAnimation* hanukkahScene = nullptr;
+    TopperAnimation* santaFaceScene = nullptr;
     uint32_t owedUs = 0;
 
    public:
@@ -35,10 +36,15 @@ class ShowTopper {
     /// @brief What the topper shows while the tree shows the menorah.
     void setHanukkah(TopperAnimation* a) { hanukkahScene = a; }
 
+    /// @brief What the topper shows while the tree shows Santa's face.
+    void setSantaFace(TopperAnimation* a) { santaFaceScene = a; }
+
     /// @brief Starts a scene.
     /// @param hanukkah if true, the Hanukkah animation (if there is one) in
     /// place of the scene's own
-    void start(SceneId scene, bool hanukkah = false);
+    /// @param santaFace if true, Santa's face's animation (if there is one)
+    /// in place of the scene's own
+    void start(SceneId scene, bool hanukkah = false, bool santaFace = false);
 
     /// @brief Steps (as often as the animation's due), fades and shows the
     /// topper for one frame of the tree.
@@ -62,6 +68,7 @@ class ShowTreeAnimator : public Animator {
     ShowTopper* topper = nullptr;
     Menorah* menorah = nullptr;
     Animation* hanukkahScene = nullptr;
+    Animation* santaFaceScene = nullptr;
     SantaFlight* santa = nullptr;
     // In the reel, Santa takes off a few seconds into this Hearth.
     bool reelSantaDue = false;
@@ -113,6 +120,14 @@ class ShowTreeAnimator : public Animator {
     void setMenorah(Menorah* m) {
         menorah = m;
         director.enableMenorah();
+    }
+
+    /// @brief Plays Santa's face in place of the Citgo scene every other
+    /// time round the loop (ShowDirector::santaFace), and turns on the
+    /// director's H help.
+    void setSantaFace(Animation* a) {
+        santaFaceScene = a;
+        director.enableSantaFace();
     }
 
     /// @brief Plays Santa's flights in a scene, and turns on the director's

@@ -10,9 +10,9 @@
 
 The reel is every scene, short, one after another (the table is kReel in
 show/include/ShowSchedule.h): Hearth with Santa flying over, Classic, Swirl,
-Icicles, Leap, Leap2, Candy cane, Greetings, the menorah, and the Citgo sign.
-Then three seconds
-of black, and round again. The black is the place to start and stop recording.
+Icicles, Leap, Leap2, Candy cane, Greetings, the menorah, the Citgo sign and
+Santa's face. Then three
+seconds of black, and round again. The black is the place to start and stop recording.
 The props go by their own NTP clocks, so they all start together. They
 ignore the show hours while the reel plays, and go back to the normal show
 after 30 minutes, on `off`, or on N over serial.
@@ -54,9 +54,12 @@ def reel_table():
     scenes = []
     for scene, secs, flags in re.findall(r"\{\s*(\w+)\s*,\s*(\d+)\s*,\s*(\w+)\s*\}", body):
         name = names.get(scene, scene)
-        if "REEL_MENORAH" in flags:
+        flag_set = set(re.findall(r"\w+", flags))
+        if "REEL_MENORAH" in flag_set:
             name = "Menorah"
-        if "REEL_SANTA" in flags:
+        if "REEL_SANTA_FACE" in flag_set:
+            name = "Santa's face"
+        if "REEL_SANTA" in flag_set:
             name += " + Santa"
         scenes.append((name, int(secs)))
     gap = int(re.search(r"kReelGapSeconds\s*=\s*(\d+)", src).group(1))

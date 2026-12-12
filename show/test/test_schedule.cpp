@@ -96,6 +96,26 @@ int main() {
         }
     }
 
+    // Santa's face and the Citgo sign take turns in Citgo's slot, Santa
+    // first: loop 0 starts at 4:30, loop 1 at 4:54, ... and the loop number
+    // goes on counting past midnight.
+    {
+        Position p = locate(eastern(2026, 12, 1, 16, 52, 30));
+        CHECK(p.on && p.scene == CITGO && p.loop == 0 && santaFaceLoop(p.loop));
+        p = locate(eastern(2026, 12, 1, 17, 16, 30));
+        CHECK(p.on && p.scene == CITGO && p.loop == 1 && !santaFaceLoop(p.loop));
+        p = locate(eastern(2026, 12, 1, 17, 40, 30));
+        CHECK(p.scene == CITGO && p.loop == 2 && santaFaceLoop(p.loop));
+        // 7:18 pm starts loop 7.
+        p = locate(eastern(2026, 12, 1, 19, 40, 30));
+        CHECK(p.scene == CITGO && p.loop == 7 && !santaFaceLoop(p.loop));
+        p = locate(eastern(2026, 12, 1, 19, 18, 1));
+        CHECK(p.scene == HEARTH && p.loop == 7);
+        // The next day starts at loop 0 again.
+        p = locate(eastern(2026, 12, 2, 16, 30, 5));
+        CHECK(p.scene == HEARTH && p.loop == 0);
+    }
+
     // Every prop gets the same scene start, wherever it is in the scene.
     {
         int64_t start = eastern(2026, 12, 1, 19, 35, 0);  // Leap
@@ -166,7 +186,7 @@ int main() {
 
     // The showcase reel.
     {
-        CHECK(kReelSeconds == 172);
+        CHECK(kReelSeconds == 187);
         int64_t start = eastern(2026, 12, 2, 21, 0, 0);
         CHECK(!locateReel(start - 1, start).on);
         CHECK(reelRound(start - 1, start) == 0);
@@ -187,16 +207,19 @@ int main() {
         p = locateReel(start + 140 * kUsPerSecond, start);
         CHECK(p.scene == GREETINGS && p.reelFlags == REEL_MENORAH);
         CHECK(p.sceneStartUs == start + 131 * kUsPerSecond);
-        // Citgo 149-169 s, then black.
+        // Citgo 149-169 s, Santa's face 169-184 s, then black.
         p = locateReel(start + 150 * kUsPerSecond, start);
         CHECK(p.on && p.scene == CITGO && p.reelFlags == 0);
         CHECK(p.sceneStartUs == start + 149 * kUsPerSecond);
-        CHECK(!locateReel(start + 170 * kUsPerSecond, start).on);
+        p = locateReel(start + 170 * kUsPerSecond, start);
+        CHECK(p.on && p.scene == CITGO && p.reelFlags == REEL_SANTA_FACE);
+        CHECK(p.sceneStartUs == start + 169 * kUsPerSecond);
+        CHECK(!locateReel(start + 185 * kUsPerSecond, start).on);
         // Round again.
-        p = locateReel(start + 172 * kUsPerSecond + 5, start);
+        p = locateReel(start + 187 * kUsPerSecond + 5, start);
         CHECK(p.on && p.scene == HEARTH);
-        CHECK(p.sceneStartUs == start + 172 * kUsPerSecond);
-        CHECK(reelRound(start + 172 * kUsPerSecond, start) == 2);
+        CHECK(p.sceneStartUs == start + 187 * kUsPerSecond);
+        CHECK(reelRound(start + 187 * kUsPerSecond, start) == 2);
     }
 
     if (failures == 0) {

@@ -26,7 +26,10 @@
 ///         Until N, every Hanukkah scene lights n candles.
 ///   F     (Props with Santa: the MegaTree.) Santa and his reindeer fly
 ///         across now, in Santa's scene (out of step until N).
-///   C     Go to the Citgo scene now, like G with its number.
+///   C     Go to the Citgo scene now, like G with its number, with the
+///         Citgo sign on the MegaTree (until N).
+///   H     Go to the Citgo scene now with Santa's face on the MegaTree in
+///         place of the sign (until N). The two take turns in the show.
 ///   W [2] Go to Leap (or Leap2) now, in rainbow colors (see LeapColors),
 ///         out of step until N.
 ///   V     The showcase reel (kReel) on this prop alone, from the next whole
@@ -59,6 +62,11 @@ class ShowDirector {
 
     bool hasMenorah = false;
     int nightOverride = 0;
+
+    // Santa's face in Citgo's place: 1 forced (H), -1 forced off (C), 0
+    // taking turns with the sign as the schedule says.
+    bool hasSantaFace = false;
+    int santaFaceOverride = 0;
 
     bool hasSanta = false;
     SceneId santaScene = HEARTH;
@@ -164,6 +172,26 @@ class ShowDirector {
 
     /// @brief Says this prop has a menorah, which turns on the M command.
     void enableMenorah() { hasMenorah = true; }
+
+    /// @brief Says this prop shows Santa's face in place of the Citgo sign
+    /// every other time round, for the help.
+    void enableSantaFace() { hasSantaFace = true; }
+
+    /// @brief Whether the scene now is Citgo with Santa's face in place of
+    /// the sign: every other time round the loop (santaFaceLoop), or as H
+    /// or C said, or in the reel the scene marked REEL_SANTA_FACE.
+    bool santaFace() const {
+        if (pos.scene != CITGO) {
+            return false;
+        }
+        if (reelPlaying) {
+            return (pos.reelFlags & REEL_SANTA_FACE) != 0;
+        }
+        if (santaFaceOverride != 0) {
+            return santaFaceOverride > 0;
+        }
+        return santaFaceLoop(pos.loop);
+    }
 
     /// @brief Says this prop has Santa flying over a scene, which turns on
     /// the F command. The times are for the help: when the first flight

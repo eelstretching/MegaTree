@@ -22,7 +22,8 @@ prop's own help):
     ntp             [T]    sync the clock with NTP now
     menorah [N]     [M]    Hanukkah's scene now, with N candles (1-8) if given
     santa           [F]    Santa flies over the tree now (tree only)
-    citgo           [C]    the Citgo scene now
+    citgo           [C]    the Citgo scene now, with the Citgo sign on the tree
+    santaface       [H]    the Citgo scene now, with Santa's face on the tree
     rainbow [2]     [W]    Leap (or Leap2) now, in rainbow colors
     reel            [V]    the showcase reel from the next whole minute
                            (show/reel.py starts it with a lead time and a clock check)
@@ -70,6 +71,7 @@ COMMANDS = {
     "menorah": ("M", 1, None),
     "santa": ("F", 0, ["tree"]),
     "citgo": ("C", 0, None),
+    "santaface": ("H", 0, None),
     "rainbow": ("W", 1, None),
     "reel": ("V", 0, None),
     "ruler": ("R", 1, ["tree"]),
