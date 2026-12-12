@@ -195,6 +195,7 @@ void ShowDirector::printStatus() {
     printf("Show: %04d-%02d-%02d %02d:%02d:%02d local | ", y, mo, d, h, mi, s);
     if (pos.on) {
         printf("%s ", (pos.reelFlags & REEL_MENORAH) ? "Menorah"
+                      : santaFace()                  ? "Citgo (Santa's face)"
                                                      : kScenes[pos.scene].name);
         printDuration(pos.usIntoScene);
         printf("/");
@@ -288,6 +289,13 @@ void ShowDirector::printHelp() {
                kScenes[santaScene].name);
     }
     printf("  C    the Citgo scene now (out of step until N)\n");
+    if (hasSantaFace) {
+        printf("  H    the Citgo scene now with Santa's face in place of the\n"
+               "       sign (out of step until N); they take turns in the show\n");
+    } else {
+        printf("  H    the Citgo scene now, Santa's face's turn (the MegaTree\n"
+               "       shows Santa's face; out of step until N)\n");
+    }
     printf("  W    Leap now, in rainbow colors (W 2: Leap2), out of step\n"
            "       until N (about one Leap in 4 is a rainbow anyway)\n");
     printf("  V    the showcase reel, every scene short (%lu s round), on\n"
@@ -390,6 +398,7 @@ void ShowDirector::command(const char* cmd) {
                 printf("G needs a scene number from 1 to %d\n", NUM_SCENES);
                 break;
             }
+            santaFaceOverride = 0;
             goToScene(kScenes[n - 1].id);
             printf("Going to %s (out of step with the other props until N)\n",
                    kScenes[n - 1].name);
@@ -433,9 +442,17 @@ void ShowDirector::command(const char* cmd) {
             break;
         case 'C':
         case 'c':
+            santaFaceOverride = -1;
             goToScene(CITGO);
             printf("Going to Citgo (out of step with the other props until "
                    "N)\n");
+            break;
+        case 'H':
+        case 'h':
+            santaFaceOverride = 1;
+            goToScene(CITGO);
+            printf("Going to Citgo, Santa's face's turn (out of step with the "
+                   "other props until N)\n");
             break;
         case 'W':
         case 'w': {
@@ -504,6 +521,7 @@ void ShowDirector::command(const char* cmd) {
             clock.setTestOffsetUs(0);
             alwaysOn = false;
             nightOverride = 0;
+            santaFaceOverride = 0;
             leapRainbow = false;
             if (strandTest != 0) {
                 setStrandTest(0, "N");

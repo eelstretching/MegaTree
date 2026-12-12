@@ -22,7 +22,7 @@ minutes into a loop, at the end of Hearth.
 | 17 | Leap2 | 1 min | RotatingRows then RotatingColumns, picked colors* | Pinwheel, picked colors* | Leap, picked colors* | RotatingRows, picked colors* |
 | 18 | Candy cane | 2 min | red and white Marquees | Peppermint | ArchRise, red and white | red and white Marquees |
 | 20 | Greetings | 2 min | TreeGreetings | gold PointChase | ArchGlow, red and green | red and green TwinkleFox |
-| 22 | Citgo | 2 min | Boston's Citgo sign on green with twinkles (CitgoScene) | red, white and blue Pinwheel | ArchGlow, green | warm twinkles on green |
+| 22 | Citgo | 2 min | Boston's Citgo sign on green with twinkles (CitgoScene), or every other loop Santa's face on a snowy night (SantaFaceScene) | red, white and blue Pinwheel (Santa's face: red and white RingChase) | ArchGlow, green | warm twinkles on green |
 
 Swirl's colors are in `include/SwirlColors.h`, shared by every prop: any
 number of color sets, each two or more colors that the bands take in turn
@@ -56,6 +56,17 @@ triangle strikes first with a stutter, then the outline, then both hold and go
 dark together and start again, every 13 s. The layout and colors are in
 `include/CitgoSign.h`.
 
+Santa's face takes turns with the Citgo sign on the MegaTree: Santa the first
+time round each night (4:30 pm), Citgo the next (4:54), and so on
+(`santaFaceLoop()`). A red hat with a white trim and a pompom flopped over to
+the right, a big red nose, rosy cheeks, two eyes and a white beard and
+mustache, big enough to read from the street, on dark blue with white, ice
+blue and warm white twinkles. It moves in place: the pompom shimmers and
+glints, the nose glows, Santa winks every 17 s, and every 20 s he laughs, ho ho
+ho, bouncing up 3 pixels three times with his mouth open. The other props show
+the same in Citgo's slot either way. The layout and colors are in
+`include/SantaFace.h`.
+
 Every scene fades in from black and out to black over 0.75 s, which hides
 small differences between the props' clocks. Effects that go by the clock
 (Starlight, Leap, ArchGlow, ArchFire...) start at the moment their scene
@@ -83,7 +94,8 @@ with no editing. It's `kReel` in `include/ShowSchedule.h`:
 | 1:51 | Greetings (MERRY CHRISTMAS) | 20 s |
 | 2:11 | the menorah, tonight's candles or all 8 | 18 s |
 | 2:29 | Citgo | 20 s |
-| 2:49 | black, then round again | 3 s |
+| 2:49 | Santa's face (the tree; the rest as in Citgo) | 15 s |
+| 3:04 | black, then round again | 3 s |
 
 ```sh
 show/reel.py --in 90       # every prop, from the first whole minute at least 90 s away
@@ -186,7 +198,8 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `T` | Ask for NTP now |
 | `M` | Hanukkah's scene now, the menorah with tonight's candles (all 8 if it isn't Hanukkah), blue and white on the arches and star. Out of step until `N`. |
 | `M n` | The same with n candles (1-8). Until `N`, every Hanukkah scene lights n, so `A` then `M 3` shows night 3 each time round. |
-| `C` | The Citgo scene now (any prop). Out of step until `N`. |
+| `C` | The Citgo scene now (any prop), with the Citgo sign on the MegaTree. Out of step until `N`. |
+| `H` | The Citgo scene now (any prop), with Santa's face on the MegaTree. Out of step until `N`. |
 | `W` / `W 2` | Leap (or Leap2) now, in rainbow colors (any prop). Out of step until `N`. |
 | `R n` | (MegaTree) The ruler: the bottom n pixels of every strand in blocks of 5, for counting the ones on the ground (`show/ruler.py` does it over WiFi). `R` stops it. |
 | `O` | (MegaTree, mini tree) Strand colors: every strand lit red, green, blue, red, ... from the left, so a strand carrying its neighbor's data shows as two of a color side by side. The first strand on each output board (1, 9, 17, 25) has a white band halfway up. Prints which strand is which color. |
@@ -257,4 +270,12 @@ So does the Citgo sign (`R` lit neon, `r` dark, `B` the letters):
 ```sh
 c++ -std=c++17 -Wall -Wextra -Ishow/include show/test/preview_citgo.cpp -o /tmp/preview_citgo
 /tmp/preview_citgo ascii 5000000    # 5 s in, everything lit
+```
+
+And Santa's face (`b` beard, `m` mustache, `s` skin, `c` cheeks, `@` nose,
+`<` `>` eyes, `h` hat, `t` trim, `P` pompom):
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Ishow/include show/test/preview_santa_face.cpp -o /tmp/preview_santa_face
+/tmp/preview_santa_face ascii 0
 ```

@@ -4,12 +4,16 @@
 
 namespace show {
 
-void ShowTopper::start(SceneId scene, bool hanukkah) {
+void ShowTopper::start(SceneId scene, bool hanukkah, bool santaFace) {
     if (current != nullptr) {
         current->finish();
     }
-    current = hanukkah && hanukkahScene != nullptr ? hanukkahScene
-                                                   : scenes[scene];
+    current = scenes[scene];
+    if (hanukkah && hanukkahScene != nullptr) {
+        current = hanukkahScene;
+    } else if (santaFace && santaFaceScene != nullptr) {
+        current = santaFaceScene;
+    }
     topper->clear();
     owedUs = 0;
     if (current != nullptr) {
@@ -118,6 +122,12 @@ bool ShowTreeAnimator::step() {
                 current = hanukkahScene;
             }
         }
+        //
+        // Santa's face takes turns with the Citgo sign.
+        bool face = santaFaceScene != nullptr && director.santaFace();
+        if (face) {
+            current = santaFaceScene;
+        }
         reelSantaDue = santa != nullptr && (pos.reelFlags & REEL_SANTA);
         canvas->clear();
         if (current != nullptr) {
@@ -132,7 +142,7 @@ bool ShowTreeAnimator::step() {
             }
         }
         if (topper != nullptr) {
-            topper->start(pos.scene, night > 0);
+            topper->start(pos.scene, night > 0, face);
         }
     }
     if (director.ruler() > 0 || director.strandColors() != 0) {

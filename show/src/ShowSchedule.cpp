@@ -27,6 +27,7 @@ Position locate(int64_t unixUs, const ShowHours& hours, bool alwaysOn) {
     int64_t sinceStartUs = floorMod(localUs - startUs, kUsPerDay);
     int64_t loopUs = sinceStartUs % ((int64_t)kLoopSeconds * kUsPerSecond);
     Position pos;
+    pos.loop = (int32_t)(sinceStartUs / ((int64_t)kLoopSeconds * kUsPerSecond));
     int64_t sceneOffsetUs = 0;
     pos.scene = kScenes[NUM_SCENES - 1].id;
     for (int i = 0; i < NUM_SCENES; i++) {

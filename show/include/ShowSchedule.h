@@ -111,7 +111,16 @@ struct Position {
     uint8_t reelFlags = 0;
     /// @brief How long this scene runs, in seconds.
     uint32_t seconds = 0;
+    /// @brief Which time round the loop this is tonight, 0 for the first
+    /// (from lights on). 0 in the reel.
+    int32_t loop = 0;
 };
+
+/// @brief Whether the Citgo scene shows Santa's face in place of the Citgo
+/// sign on the MegaTree, this time round the loop: they take turns, Santa
+/// first (4:30 pm), then Citgo, then Santa... The other props show the same
+/// in Citgo's place either way.
+constexpr bool santaFaceLoop(int32_t loop) { return loop % 2 == 0; }
 
 /// @brief The showcase reel: every scene, short, one after another, for
 /// filming the whole display in one go. Started on every prop at once with
@@ -126,6 +135,9 @@ enum ReelFlag : uint8_t {
     /// Hanukkah), in place of the scene (Greetings). Without it, Greetings
     /// shows the greetings even during Hanukkah.
     REEL_MENORAH = 2,
+    /// @brief Santa's face in place of the Citgo sign (Citgo). Without it,
+    /// Citgo shows the sign.
+    REEL_SANTA_FACE = 4,
 };
 
 struct ReelScene {
@@ -137,7 +149,8 @@ struct ReelScene {
 /// @brief The reel, in playing order. Hearth is long enough for Santa's 24 s
 /// flight; Greetings for MERRY CHRISTMAS to scroll in; the menorah for all 8
 /// candles to light (one every 1.5 s) and glow a while; Citgo for the neon
-/// to light up, hold and go dark once (13 s) and start again.
+/// to light up, hold and go dark once (13 s) and start again; Santa's face
+/// for a wink (6 s in).
 constexpr ReelScene kReel[] = {
     {HEARTH, 30, REEL_SANTA},
     {CLASSIC, 12, 0},
@@ -149,6 +162,7 @@ constexpr ReelScene kReel[] = {
     {GREETINGS, 20, 0},
     {GREETINGS, 18, REEL_MENORAH},
     {CITGO, 20, 0},
+    {CITGO, 15, REEL_SANTA_FACE},
 };
 constexpr int kReelScenes = sizeof(kReel) / sizeof(kReel[0]);
 
