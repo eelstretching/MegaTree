@@ -6,6 +6,7 @@
 #include "pico/stdlib.h"
 #include "ShowLog.h"
 #include "ShowRemote.h"
+#include "show_version.h"
 
 namespace show {
 
@@ -183,11 +184,18 @@ void ShowDirector::stopReel(const char* why) {
     showLog("Reel: off (%s); back to the show", why);
 }
 
+const char* ShowDirector::buildVersion() { return SHOW_BUILD_VERSION; }
+
+static void printBuild() {
+    printf("      Build: %s (%s)\n", SHOW_BUILD_VERSION, SHOW_BUILD_DATE);
+}
+
 void ShowDirector::printStatus() {
     TimeStatus ts = TimeService::status();
     if (ts.source == TimeSource::NONE) {
         printf("Show: dark, waiting for the time (rtc %s, wifi %s)\n",
                ts.rtcOk ? "ok" : "none", ts.wifiUp ? "up" : "down");
+        printBuild();
         return;
     }
     int y, mo, d, h, mi, s;
@@ -260,11 +268,13 @@ void ShowDirector::printStatus() {
             printf("\n");
         }
     }
+    printBuild();
     TimeService::printHealth();
 }
 
 void ShowDirector::printHelp() {
-    printf("Show commands (type one and press Enter):\n");
+    printf("Show commands (type one and press Enter), build %s:\n",
+           SHOW_BUILD_VERSION);
     printf("  S    status: the time, the scene, and whether it's show hours\n");
     printf("  G n  jump to scene n (1-%d) and stay on (out of step with the\n"
            "       other props until N)\n",

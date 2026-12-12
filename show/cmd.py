@@ -46,6 +46,7 @@ import argparse
 import os
 import re
 import socket
+import subprocess
 import sys
 import threading
 
@@ -173,6 +174,43 @@ def run_everywhere(props, ips, command):
 HELP_START = "Show commands (type one"
 
 
+BUILD = re.compile(r"Build: ([0-9a-zA-Z.-]+)")
+
+
+def local_build():
+    """This checkout's commit, the way the firmware names its build."""
+    try:
+        out = subprocess.run(["git", "describe", "--always", "--dirty", "--abbrev=7"],
+                             cwd=os.path.dirname(os.path.abspath(__file__)),
+                             capture_output=True, text=True, timeout=5)
+        return out.stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def check_builds(replies):
+    """After a status: flag any prop running a different commit from this
+    checkout (or from each other)."""
+    here = local_build()
+    def commit(v):
+        return v[:-len("-dirty")] if v.endswith("-dirty") else v
+
+    print()
+    for p, text in replies.items():
+        if text.startswith(("NO ANSWER", "FAILED")):
+            continue
+        m = BUILD.search(text)
+        if not m:
+            print(f"{p:8} build unknown (firmware from before builds were named); "
+                  f"build and show/push.py {p}")
+            continue
+        v = m.group(1)
+        note = ""
+        if here and commit(v) != commit(here):
+            note = f"  <- not this checkout ({here}); build and show/push.py {p}"
+        print(f"{p:8} build {v}{note}")
+
+
 def show(replies, command=""):
     ok = True
     for p, text in replies.items():
@@ -276,7 +314,11 @@ def main():
         ap.error(f"unknown command {args.command}; pick from "
                  + ", ".join([*COMMANDS, "raw", "shell"]))
 
-    if not show(run_everywhere(props, ips, line), line):
+    replies = run_everywhere(props, ips, line)
+    ok = show(replies, line)
+    if line.strip()[:1] in ("S", "s"):
+        check_builds(replies)
+    if not ok:
         sys.exit(1)
 
 
