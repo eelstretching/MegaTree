@@ -211,6 +211,10 @@ class ShowDirector {
 
     /// @brief Prints the commands.
     void printHelp();
+
+    /// @brief The git commit this firmware was built from (git describe
+    /// --always --dirty), e.g. "dd34a63" or "dd34a63-dirty".
+    static const char* buildVersion();
 };
 
 }  // namespace show

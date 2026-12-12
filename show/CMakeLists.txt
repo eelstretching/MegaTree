@@ -27,9 +27,20 @@ option(SHOW_RTC "Show props read their DS3231" ON)
 add_library(ShowSchedule src/ShowSchedule.cpp)
 target_include_directories(ShowSchedule PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
 
+# Which commit a firmware was built from, for its status: a header rewritten
+# (only when it changes) at every build, not just at configure time.
+set(SHOW_VERSION_H ${CMAKE_CURRENT_BINARY_DIR}/generated/show_version.h)
+add_custom_target(ShowVersionHeader
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_LIST_DIR}/..
+            -DOUT=${SHOW_VERSION_H} -P ${CMAKE_CURRENT_LIST_DIR}/cmake/ShowVersion.cmake
+    BYPRODUCTS ${SHOW_VERSION_H}
+    COMMENT "Show: build version")
+
 # Time keeping and the director.
 add_library(Show src/ShowTime.cpp src/ShowDirector.cpp src/ShowLog.cpp src/ShowRemote.cpp)
 target_compile_options(Show PRIVATE -Wall -Wextra)
+add_dependencies(Show ShowVersionHeader)
+target_include_directories(Show PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 if(NOT SHOW_RTC)
     target_compile_definitions(Show PRIVATE SHOW_NO_RTC=1)
 endif()
