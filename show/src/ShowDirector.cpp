@@ -142,6 +142,11 @@ void ShowDirector::setStrandTest(int mode, const char* from) {
                 "minutes or O off",
                 from);
         printStrandColors();
+    } else if (mode > 0 && mode == topperStrandNumber()) {
+        showLog("Strands: the star (strand %d) alone, white (%s), for 20 "
+                "minutes or O off",
+                mode, from);
+        printf(">>> STAR ALONE (strand %d)\n", mode);
     } else if (mode > 0) {
         showLog("Strands: strand %d alone, white (%s), for 20 minutes or O "
                 "off",
@@ -170,6 +175,11 @@ void ShowDirector::printStrandColors() {
         if (s % 8 == 7 || s == strandCount - 1) {
             printf("\n");
         }
+    }
+    if (topperStrand) {
+        printf("  star:     %2d %-5s (O %d lights it alone)\n",
+               strandCount + 1, kStrandColorNames[strandCount % 3],
+               strandCount + 1);
     }
     if (strandCount > 8) {
         printf("Strands 1, 9, 17, ... (the first on each board) have a white "
@@ -315,7 +325,10 @@ void ShowDirector::printHelp() {
                "       color side by side; prints which strand is which\n");
         printf("  O n  strand n (1-%d) alone, in white; O off (or N) stops\n"
                "       either; they stop themselves after 20 minutes\n",
-               strandCount);
+               topperStrand ? strandCount + 1 : strandCount);
+        if (topperStrand) {
+            printf("       (the star is strand %d)\n", strandCount + 1);
+        }
     }
     printf("  ?    this help\n");
 #if SHOW_WIFI
@@ -496,10 +509,11 @@ void ShowDirector::command(const char* cmd) {
                 setStrandTest(0, "O off");
             } else {
                 int n = atoi(arg);
-                if (n < 1 || n > strandCount) {
+                int most = topperStrand ? strandCount + 1 : strandCount;
+                if (n < 1 || n > most) {
                     printf("O n needs a strand number from 1 to %d (O alone "
                            "for the colors, O off to stop)\n",
-                           strandCount);
+                           most);
                     break;
                 }
                 setStrandTest(n, "O n");

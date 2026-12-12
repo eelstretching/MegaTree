@@ -189,8 +189,8 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `C` | The Citgo scene now (any prop). Out of step until `N`. |
 | `W` / `W 2` | Leap (or Leap2) now, in rainbow colors (any prop). Out of step until `N`. |
 | `R n` | (MegaTree) The ruler: the bottom n pixels of every strand in blocks of 5, for counting the ones on the ground (`show/ruler.py` does it over WiFi). `R` stops it. |
-| `O` | (MegaTree, mini tree) Strand colors: every strand lit red, green, blue, red, ... from the left, so a strand carrying its neighbor's data shows as two of a color side by side. The first strand on each output board (1, 9, 17, 25) has a white band halfway up. Prints which strand is which color. |
-| `O n` / `O off` | Strand n alone, white, the rest dark. `O off` (or `N`) goes back to the show; either stops itself after 20 minutes. |
+| `O` | (MegaTree, mini tree) Strand colors: every strand lit red, green, blue, red, ... from the left, so a strand carrying its neighbor's data shows as two of a color side by side. The first strand on each output board (1, 9, 17, 25) has a white band halfway up. The star counts as one more strand after the last (33 on the MegaTree, 8 on the mini tree) and lights too, show on or not. Prints which strand is which color. |
+| `O n` / `O off` | Strand n alone, white, the rest dark (`O 33` / `O 8` for the star alone). `O off` (or `N`) goes back to the show; either stops itself after 20 minutes. |
 | `V` | The showcase reel on this prop alone, from the next whole minute (`show/reel.py` does every prop at once). `N` stops it. |
 | `F` | MegaTree only: Santa's sleigh and reindeer fly across the tree now, over Hearth. Out of step until `N`. In the show they fly over Hearth at 1:00, 3:00 and 5:00 (`SANTA_FIRST_S`, `SANTA_EVERY_S` in ShowTree.cpp). |
 
