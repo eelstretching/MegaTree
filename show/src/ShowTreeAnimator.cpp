@@ -45,6 +45,12 @@ void ShowTopper::frame(ShowDirector& director, uint32_t usPerFrame) {
     topper->show();
 }
 
+void ShowTopper::strandFrame(const RGB& color) {
+    topper->fill(color);
+    topper->setBrightness(brightness);
+    topper->show();
+}
+
 void ShowTreeAnimator::drawRuler(int pixels) {
     //
     // Blocks of 5 up from the bottom, red, white, green, white, ... so the
@@ -160,7 +166,19 @@ bool ShowTreeAnimator::step() {
         showWatch.start();
         canvas->show();
         showWatch.finish();
-        if (topper != nullptr) {
+        int mode = director.strandColors();
+        if (topper != nullptr && mode != 0) {
+            //
+            // The star is one more strand after the last: next in the colors,
+            // or white when it's asked for alone, whether or not the show's
+            // on.
+            static const RGB colors[] = {RGB(255, 0, 0), RGB(0, 255, 0),
+                                         RGB(0, 0, 255)};
+            int star = director.topperStrandNumber();
+            topper->strandFrame(mode < 0    ? colors[(star - 1) % 3]
+                                : mode == star ? RGB(255, 255, 255)
+                                               : RGB::Black);
+        } else if (topper != nullptr) {
             topper->frame(director, usPerFrame);
         }
         frameWatch.finish();

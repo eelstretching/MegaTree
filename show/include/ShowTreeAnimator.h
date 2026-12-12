@@ -49,6 +49,10 @@ class ShowTopper {
     /// @brief Steps (as often as the animation's due), fades and shows the
     /// topper for one frame of the tree.
     void frame(ShowDirector& director, uint32_t usPerFrame);
+
+    /// @brief Shows the topper as the O command's last strand for one frame:
+    /// all one color, or dark.
+    void strandFrame(const RGB& color);
 };
 
 /// @brief Runs the tree's part of the show: plays each scene's animation
@@ -104,7 +108,12 @@ class ShowTreeAnimator : public Animator {
     /// keep the tree dark in it.
     void set(SceneId scene, Animation* a) { scenes[scene] = a; }
 
-    void setTopper(ShowTopper* t) { topper = t; }
+    void setTopper(ShowTopper* t) {
+        topper = t;
+        if (t != nullptr) {
+            director.enableTopperStrand();
+        }
+    }
 
     /// @brief Plays a menorah in place of the Greetings scene on the nights
     /// of Hanukkah, with the night's candles lit. Turns on the director's M

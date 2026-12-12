@@ -97,6 +97,7 @@ class ShowDirector {
     int strandCount = 0;
     int rowsPerStrand = 1;
     int strandTest = 0;
+    bool topperStrand = false;
     uint64_t strandTestEndUs = 0;
     void setStrandTest(int mode, const char* from);
     void printStrandColors();
@@ -161,6 +162,14 @@ class ShowDirector {
     /// @brief Says how many strands this prop has, which turns on the O
     /// command (strand colors).
     void enableStrandTest(int strands) { strandCount = strands; }
+
+    /// @brief Says this prop has a star topper, which the O command lights as
+    /// one more strand after the last (strand count + 1).
+    void enableTopperStrand() { topperStrand = true; }
+
+    /// @brief The strand number the O command gives the topper, or 0 if there
+    /// isn't one.
+    int topperStrandNumber() { return topperStrand ? strandCount + 1 : 0; }
 
     /// @brief What the O command asked for: 0 for off, -1 for every strand
     /// red, green, blue, ..., or a strand number (from 1) to light alone.
@@ -239,6 +248,10 @@ class ShowDirector {
 
     /// @brief Prints the commands.
     void printHelp();
+
+    /// @brief The git commit this firmware was built from (git describe
+    /// --always --dirty), e.g. "dd34a63" or "dd34a63-dirty".
+    static const char* buildVersion();
 };
 
 }  // namespace show

@@ -6,6 +6,7 @@
 #include "pico/stdlib.h"
 #include "ShowLog.h"
 #include "ShowRemote.h"
+#include "show_version.h"
 
 namespace show {
 
@@ -141,6 +142,11 @@ void ShowDirector::setStrandTest(int mode, const char* from) {
                 "minutes or O off",
                 from);
         printStrandColors();
+    } else if (mode > 0 && mode == topperStrandNumber()) {
+        showLog("Strands: the star (strand %d) alone, white (%s), for 20 "
+                "minutes or O off",
+                mode, from);
+        printf(">>> STAR ALONE (strand %d)\n", mode);
     } else if (mode > 0) {
         showLog("Strands: strand %d alone, white (%s), for 20 minutes or O "
                 "off",
@@ -170,6 +176,11 @@ void ShowDirector::printStrandColors() {
             printf("\n");
         }
     }
+    if (topperStrand) {
+        printf("  star:     %2d %-5s (O %d lights it alone)\n",
+               strandCount + 1, kStrandColorNames[strandCount % 3],
+               strandCount + 1);
+    }
     if (strandCount > 8) {
         printf("Strands 1, 9, 17, ... (the first on each board) have a white "
                "band halfway up.\n");
@@ -183,11 +194,18 @@ void ShowDirector::stopReel(const char* why) {
     showLog("Reel: off (%s); back to the show", why);
 }
 
+const char* ShowDirector::buildVersion() { return SHOW_BUILD_VERSION; }
+
+static void printBuild() {
+    printf("      Build: %s (%s)\n", SHOW_BUILD_VERSION, SHOW_BUILD_DATE);
+}
+
 void ShowDirector::printStatus() {
     TimeStatus ts = TimeService::status();
     if (ts.source == TimeSource::NONE) {
         printf("Show: dark, waiting for the time (rtc %s, wifi %s)\n",
                ts.rtcOk ? "ok" : "none", ts.wifiUp ? "up" : "down");
+        printBuild();
         return;
     }
     int y, mo, d, h, mi, s;
@@ -261,11 +279,13 @@ void ShowDirector::printStatus() {
             printf("\n");
         }
     }
+    printBuild();
     TimeService::printHealth();
 }
 
 void ShowDirector::printHelp() {
-    printf("Show commands (type one and press Enter):\n");
+    printf("Show commands (type one and press Enter), build %s:\n",
+           SHOW_BUILD_VERSION);
     printf("  S    status: the time, the scene, and whether it's show hours\n");
     printf("  G n  jump to scene n (1-%d) and stay on (out of step with the\n"
            "       other props until N)\n",
@@ -313,7 +333,10 @@ void ShowDirector::printHelp() {
                "       color side by side; prints which strand is which\n");
         printf("  O n  strand n (1-%d) alone, in white; O off (or N) stops\n"
                "       either; they stop themselves after 20 minutes\n",
-               strandCount);
+               topperStrand ? strandCount + 1 : strandCount);
+        if (topperStrand) {
+            printf("       (the star is strand %d)\n", strandCount + 1);
+        }
     }
     printf("  ?    this help\n");
 #if SHOW_WIFI
@@ -503,10 +526,11 @@ void ShowDirector::command(const char* cmd) {
                 setStrandTest(0, "O off");
             } else {
                 int n = atoi(arg);
-                if (n < 1 || n > strandCount) {
+                int most = topperStrand ? strandCount + 1 : strandCount;
+                if (n < 1 || n > most) {
                     printf("O n needs a strand number from 1 to %d (O alone "
                            "for the colors, O off to stop)\n",
-                           strandCount);
+                           most);
                     break;
                 }
                 setStrandTest(n, "O n");
