@@ -167,11 +167,23 @@ def run_everywhere(props, ips, command):
     return {p: replies[p] for p in props}
 
 
-def show(replies):
+# The start of a prop's help. A prop answers a command its firmware doesn't
+# know with its help, so seeing this after anything but help means the prop
+# needs a newer build.
+HELP_START = "Show commands (type one"
+
+
+def show(replies, command=""):
     ok = True
     for p, text in replies.items():
         if text.startswith(("NO ANSWER", "FAILED")):
             ok = False
+        letter = command.strip()[:1]
+        if letter and letter != "?" and text.lstrip().startswith(HELP_START):
+            print(f"{p:8} doesn't know '{command.strip()}': its firmware is older than "
+                  f"this cmd.py. Build from main and show/push.py {p}.")
+            ok = False
+            continue
         lines = text.rstrip("\n").split("\n")
         if len(lines) == 1:
             print(f"{p:8} {lines[0]}")
@@ -264,7 +276,7 @@ def main():
         ap.error(f"unknown command {args.command}; pick from "
                  + ", ".join([*COMMANDS, "raw", "shell"]))
 
-    if not show(run_everywhere(props, ips, line)):
+    if not show(run_everywhere(props, ips, line), line):
         sys.exit(1)
 
 
