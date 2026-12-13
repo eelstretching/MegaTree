@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Animator.h"
+#include "ArcadeScene.h"
 #include "Menorah.h"
 #include "SantaFlight.h"
 #include "ShowDirector.h"
@@ -73,6 +74,7 @@ class ShowTreeAnimator : public Animator {
     Menorah* menorah = nullptr;
     Animation* hanukkahScene = nullptr;
     Animation* santaFaceScene = nullptr;
+    ArcadeScene* arcade = nullptr;
     SantaFlight* santa = nullptr;
     // In the reel, Santa takes off a few seconds into this Hearth.
     bool reelSantaDue = false;
@@ -137,6 +139,13 @@ class ShowTreeAnimator : public Animator {
     void setSantaFace(Animation* a) {
         santaFaceScene = a;
         director.enableSantaFace();
+    }
+
+    /// @brief Plays Snake or Tetris in place of Candy cane now and then
+    /// (ShowDirector::arcadeGame), and turns on the director's P help.
+    void setArcade(ArcadeScene* a) {
+        arcade = a;
+        director.enableArcade();
     }
 
     /// @brief Plays Santa's flights in a scene, and turns on the director's

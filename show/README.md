@@ -20,7 +20,7 @@ minutes into a loop, at the end of Hearth.
 | 13 | Icicles | 3 min | Icicles | white ColorWipe | FillWipe, white and ice blue | Icicles |
 | 16 | Leap | 1 min | two spirals, picked colors* | Pinwheel, picked colors* | Leap, arch 1 to 6 across both controllers, picked colors* | RotatingColumns, picked colors* |
 | 17 | Leap2 | 1 min | RotatingRows then RotatingColumns, picked colors* | Pinwheel, picked colors* | Leap, picked colors* | RotatingRows, picked colors* |
-| 18 | Candy cane | 2 min | red and white Marquees | Peppermint | ArchRise, red and white | red and white Marquees |
+| 18 | Candy cane | 2 min | red and white Marquees, or about one time in 3 Snake or Tetris playing itself (ArcadeScene) | Peppermint | ArchRise, red and white | red and white Marquees |
 | 20 | Greetings | 2 min | TreeGreetings | gold PointChase | ArchGlow, red and green | red and green TwinkleFox |
 | 22 | Citgo | 2 min | Boston's Citgo sign on green with twinkles (CitgoScene), or every other loop Santa's face on a snowy night (SantaFaceScene) | red, white and blue Pinwheel (Santa's face: red and white RingChase) | ArchGlow, green | warm twinkles on green |
 
@@ -66,6 +66,22 @@ glints, the nose glows, Santa winks every 17 s, and every 20 s he laughs, ho ho
 ho, bouncing up 3 pixels three times with his mouth open. The other props show
 the same in Citgo's slot either way. The layout and colors are in
 `include/SantaFace.h`.
+
+About one Candy cane in 3, the MegaTree plays Snake or Tetris instead, playing
+itself, on a dim snowy night (`arcadeGame()` picks from the scene's start
+time, so a reboot doesn't change it). Both play on a rectangle of cells that
+are square from the street, mapped onto the cone (`include/ConeGrid.h`): each
+cell is a few strands wide and as tall as that many strand gaps at its height,
+so the grid fans out from tall cells at the bottom to short ones at the top,
+every row at least 2 pixels, with a dark line between rows where they're tall
+enough. Snake has 16 columns of 2 strands by 28 rows, from pixel 18 (above the
+ground on every strand) to about 170; the snake (evergreen) hunts a red and
+gold ornament, six moves a second. Tetris is the right way up, a well of 10
+columns of 3 strands by 20 rows with gold walls on the outside strands, the
+pieces in Christmas colors (ice blue, gold, purple, green, red, snow white,
+coral), one row every 0.26 s. The AIs are the office sign's screensavers
+(`include/TreeSnake.h`, `include/TreeTetris.h`). The other props keep doing
+Candy cane. `P 1` / `P 2` (or `cmd.py snake` / `cmd.py tetris`) show them now.
 
 Every scene fades in from black and out to black over 0.75 s, which hides
 small differences between the props' clocks. Effects that go by the clock
@@ -278,4 +294,13 @@ And Santa's face (`b` beard, `m` mustache, `s` skin, `c` cheeks, `@` nose,
 ```sh
 c++ -std=c++17 -Wall -Wextra -Ishow/include show/test/preview_santa_face.cpp -o /tmp/preview_santa_face
 /tmp/preview_santa_face ascii 0
+```
+
+And Snake and Tetris (`check` plays 200 Candy canes of each and checks
+nothing's drawn off the tree):
+
+```sh
+c++ -std=c++17 -O2 -Wall -Wextra -Ishow/include show/test/preview_arcade.cpp -o /tmp/preview_arcade
+/tmp/preview_arcade check
+/tmp/preview_arcade ascii tetris 60000000
 ```

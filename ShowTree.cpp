@@ -13,11 +13,12 @@
 // Over USB serial: S status, A run all the time (daytime testing), G n go to
 // scene n, N back to normal, T NTP now, M [n] menorah now (with n candles),
 // F Santa and his reindeer fly across now, C the Citgo sign now, H Santa's
-// face now.
+// face now, P [1|2] Snake or Tetris now.
 #include <stdio.h>
 
 #include <vector>
 
+#include "ArcadeScene.h"
 #include "ArrayColorMap.h"
 #include "Canvas.h"
 #include "CitgoScene.h"
@@ -288,6 +289,17 @@ int main() {
     snowTwinkles.setBackground(RGB(0, 8, 45));
     SantaFaceScene santaFace(&canvas, &snowTwinkles);
     tree.setSantaFace(&santaFace);
+
+    //
+    // About one Candy cane in 3, the tree plays Snake or Tetris instead,
+    // playing itself, on the same snowy night (dimmed where the game is).
+    // The games play on a rectangle of cells that are square from the
+    // street, mapped onto the cone (show/include/ConeGrid.h): Snake on 16
+    // columns of 2 strands by 28 rows, Tetris in a well 10 columns of 3
+    // strands wide and 20 deep, with gold walls on the outside strands. P 1
+    // and P 2 show them now.
+    ArcadeScene arcade(&canvas, &snowTwinkles);
+    tree.setArcade(&arcade);
 
 #if SHOW_TOPPER
     //
