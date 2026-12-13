@@ -212,8 +212,12 @@ void ShowDirector::printStatus() {
     localTime(clock.nowUs(), hours.utcOffsetMinutes, y, mo, d, h, mi, s);
     printf("Show: %04d-%02d-%02d %02d:%02d:%02d local | ", y, mo, d, h, mi, s);
     if (pos.on) {
+        static const char* const kGames[] = {"", "Candy cane (Snake)",
+                                             "Candy cane (Tetris)"};
+        int game = hasArcade ? arcadeGame() : 0;
         printf("%s ", (pos.reelFlags & REEL_MENORAH) ? "Menorah"
                       : santaFace()                  ? "Citgo (Santa's face)"
+                      : game > 0                     ? kGames[game]
                                                      : kScenes[pos.scene].name);
         printDuration(pos.usIntoScene);
         printf("/");
@@ -315,6 +319,15 @@ void ShowDirector::printHelp() {
     } else {
         printf("  H    the Citgo scene now, Santa's face's turn (the MegaTree\n"
                "       shows Santa's face; out of step until N)\n");
+    }
+    if (hasArcade) {
+        printf("  P n  Candy cane now with Snake (P 1) or Tetris (P 2) playing\n"
+               "       itself on the tree in its place (P alone: the other one\n"
+               "       from last time), out of step until N; about one Candy\n"
+               "       cane in 3 has one anyway\n");
+    } else {
+        printf("  P n  Candy cane now, a game's turn on the MegaTree (P 1 Snake,\n"
+               "       P 2 Tetris), out of step until N\n");
     }
     printf("  W    Leap now, in rainbow colors (W 2: Leap2), out of step\n"
            "       until N (about one Leap in 4 is a rainbow anyway)\n");
@@ -422,6 +435,7 @@ void ShowDirector::command(const char* cmd) {
                 break;
             }
             santaFaceOverride = 0;
+            arcadeOverride = kScenes[n - 1].id == CANDY_CANE ? -1 : 0;
             goToScene(kScenes[n - 1].id);
             printf("Going to %s (out of step with the other props until N)\n",
                    kScenes[n - 1].name);
@@ -477,6 +491,24 @@ void ShowDirector::command(const char* cmd) {
             printf("Going to Citgo, Santa's face's turn (out of step with the "
                    "other props until N)\n");
             break;
+        case 'P':
+        case 'p': {
+            int n = atoi(cmd + 1);
+            if (n < 0 || n > 2) {
+                printf("P takes 1 (Snake) or 2 (Tetris), or nothing\n");
+                break;
+            }
+            if (n == 0) {
+                n = lastArcade == 1 ? 2 : 1;
+            }
+            lastArcade = n;
+            arcadeOverride = n;
+            goToScene(CANDY_CANE);
+            printf("Going to Candy cane, %s on the tree (out of step with the "
+                   "other props until N)\n",
+                   n == 1 ? "Snake" : "Tetris");
+            break;
+        }
         case 'W':
         case 'w': {
             bool two = atoi(cmd + 1) == 2;
@@ -546,6 +578,7 @@ void ShowDirector::command(const char* cmd) {
             alwaysOn = false;
             nightOverride = 0;
             santaFaceOverride = 0;
+            arcadeOverride = 0;
             leapRainbow = false;
             if (strandTest != 0) {
                 setStrandTest(0, "N");

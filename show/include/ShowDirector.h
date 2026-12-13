@@ -30,6 +30,10 @@
 ///         Citgo sign on the MegaTree (until N).
 ///   H     Go to the Citgo scene now with Santa's face on the MegaTree in
 ///         place of the sign (until N). The two take turns in the show.
+///   P [n] (The MegaTree.) Go to Candy cane now with Snake (P 1) or Tetris
+///         (P 2) playing itself on the tree in its place, or whichever's
+///         next if n is left out (until N). The tree does that about one
+///         Candy cane in 3 anyway (arcadeGame).
 ///   W [2] Go to Leap (or Leap2) now, in rainbow colors (see LeapColors),
 ///         out of step until N.
 ///   V     The showcase reel (kReel) on this prop alone, from the next whole
@@ -67,6 +71,12 @@ class ShowDirector {
     // taking turns with the sign as the schedule says.
     bool hasSantaFace = false;
     int santaFaceOverride = 0;
+
+    // Snake or Tetris in Candy cane's place: 0 as the schedule says
+    // (arcadeGame), -1 forced off (G), 1 Snake, 2 Tetris (P).
+    bool hasArcade = false;
+    int arcadeOverride = 0;
+    int lastArcade = 2;
 
     bool hasSanta = false;
     SceneId santaScene = HEARTH;
@@ -200,6 +210,24 @@ class ShowDirector {
             return santaFaceOverride > 0;
         }
         return santaFaceLoop(pos.loop);
+    }
+
+    /// @brief Says this prop plays Snake and Tetris now and then in place of
+    /// Candy cane, which turns on the P command's help.
+    void enableArcade() { hasArcade = true; }
+
+    /// @brief Whether the scene now is Candy cane with a game in its place
+    /// on the MegaTree, and which: about one Candy cane in 3 (arcadeGame),
+    /// or as P said. Never in the reel.
+    /// @return 0 for none, 1 for Snake, 2 for Tetris
+    int arcadeGame() const {
+        if (pos.scene != CANDY_CANE || reelPlaying) {
+            return 0;
+        }
+        if (arcadeOverride != 0) {
+            return arcadeOverride > 0 ? arcadeOverride : 0;
+        }
+        return show::arcadeGame(pos.sceneStartUs);
     }
 
     /// @brief Says this prop has Santa flying over a scene, which turns on

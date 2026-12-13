@@ -222,6 +222,28 @@ int main() {
         CHECK(reelRound(start + 187 * kUsPerSecond, start) == 2);
     }
 
+    {
+        // Snake or Tetris in place of Candy cane: about one in 3 over a
+        // season's nights, both games, every scene the same each time asked.
+        int picks[3] = {};
+        int64_t first = eastern(2026, 12, 1, 16, 30, 0);
+        for (int night = 0; night < 31; night++) {
+            for (int64_t t = first + night * kUsPerDay;
+                 t < first + night * kUsPerDay + 6 * 3600 * kUsPerSecond;
+                 t += (int64_t)kLoopSeconds * kUsPerSecond) {
+                Position p = locate(t + 18 * 60 * kUsPerSecond + 30 * kUsPerSecond);
+                CHECK(p.scene == CANDY_CANE);
+                int g = arcadeGame(p.sceneStartUs);
+                CHECK(g >= 0 && g <= 2);
+                CHECK(g == arcadeGame(p.sceneStartUs));
+                picks[g]++;
+            }
+        }
+        int all = picks[0] + picks[1] + picks[2];
+        CHECK(picks[1] > all / 8 && picks[2] > all / 8);
+        CHECK(picks[0] > all / 2 && picks[0] < all * 4 / 5);
+    }
+
     if (failures == 0) {
         printf("All schedule tests passed\n");
         return 0;

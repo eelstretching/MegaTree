@@ -122,6 +122,23 @@ struct Position {
 /// in Citgo's place either way.
 constexpr bool santaFaceLoop(int32_t loop) { return loop % 2 == 0; }
 
+/// @brief Now and then, the MegaTree plays Snake or Tetris (playing itself)
+/// in place of Candy cane: about one Candy cane in 3, which game at random.
+/// The pick comes from when the scene started, so it's the same after a
+/// reboot (and on every prop, though only the tree shows it).
+/// @param sceneStartUs when Candy cane started (Position.sceneStartUs)
+/// @return 0 for plain Candy cane, 1 for Snake, 2 for Tetris
+constexpr int arcadeGame(int64_t sceneStartUs) {
+    uint32_t h = (uint32_t)(sceneStartUs / 1000000) * 2654435761u;
+    h ^= h >> 15;
+    h *= 0x2c1b3c6du;
+    h ^= h >> 12;
+    if (h % 3 != 0) {
+        return 0;
+    }
+    return 1 + (int)((h >> 8) % 2);
+}
+
 /// @brief The showcase reel: every scene, short, one after another, for
 /// filming the whole display in one go. Started on every prop at once with
 /// show/reel.py (or V on one prop's serial), it plays from a start time that

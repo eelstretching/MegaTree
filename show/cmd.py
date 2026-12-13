@@ -24,6 +24,8 @@ prop's own help):
     santa           [F]    Santa flies over the tree now (tree only)
     citgo           [C]    the Citgo scene now, with the Citgo sign on the tree
     santaface       [H]    the Citgo scene now, with Santa's face on the tree
+    snake           [P 1]  Candy cane now, with Snake playing itself on the tree
+    tetris          [P 2]  Candy cane now, with Tetris playing itself on the tree
     rainbow [2]     [W]    Leap (or Leap2) now, in rainbow colors
     reel            [V]    the showcase reel from the next whole minute
                            (show/reel.py starts it with a lead time and a clock check)
@@ -73,6 +75,8 @@ COMMANDS = {
     "santa": ("F", 0, ["tree"]),
     "citgo": ("C", 0, None),
     "santaface": ("H", 0, None),
+    "snake": ("P 1", 0, None),
+    "tetris": ("P 2", 0, None),
     "rainbow": ("W", 1, None),
     "reel": ("V", 0, None),
     "ruler": ("R", 1, ["tree"]),

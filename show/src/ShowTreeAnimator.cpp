@@ -134,6 +134,13 @@ bool ShowTreeAnimator::step() {
         if (face) {
             current = santaFaceScene;
         }
+        //
+        // Now and then a game takes Candy cane's place.
+        int game = arcade != nullptr ? director.arcadeGame() : 0;
+        if (game > 0) {
+            arcade->setGame(game == 2 ? ArcadeScene::TETRIS : ArcadeScene::SNAKE);
+            current = arcade;
+        }
         reelSantaDue = santa != nullptr && (pos.reelFlags & REEL_SANTA);
         canvas->clear();
         if (current != nullptr) {
