@@ -2,9 +2,7 @@
 
 namespace show {
 
-/// @brief A fade level for a point that's us microseconds from the nearest
-/// cut to black.
-static uint8_t fadeLevel(int64_t us) {
+uint8_t fadeLevel(int64_t us) {
     if (us <= 0) {
         return 0;
     }
@@ -48,6 +46,21 @@ Position locate(int64_t unixUs, const ShowHours& hours, bool alwaysOn) {
     if (alwaysOn) {
         pos.on = true;
         return pos;
+    }
+
+    //
+    // New Year's Eve runs late, from the usual lights on until after
+    // midnight.
+    int64_t ny = newYearMidnightUs(unixUs, hours.utcOffsetMinutes);
+    if (ny != 0) {
+        int64_t onUs = newYearLightsOnUs(ny, hours);
+        int64_t offUs = newYearLightsOffUs(ny);
+        if (unixUs >= onUs && unixUs < offUs) {
+            pos.on = true;
+            pos.level = minLevel(pos.level, fadeLevel(unixUs - onUs));
+            pos.level = minLevel(pos.level, fadeLevel(offUs - unixUs));
+            return pos;
+        }
     }
 
     //
@@ -145,6 +158,36 @@ int hanukkahNight(int64_t unixUs, int32_t utcOffsetMinutes) {
                     daysFromCivil(kHanukkahYear, kHanukkahMonth, kHanukkahDay) +
                     1;
     return night >= 1 && night <= 8 ? (int)night : 0;
+}
+
+int64_t newYearMidnightUs(int64_t unixUs, int32_t utcOffsetMinutes) {
+    int y, mo, d, h, mi, s;
+    localTime(unixUs, utcOffsetMinutes, y, mo, d, h, mi, s);
+    int year;
+    if (mo == 12 && d == 31) {
+        year = y + 1;
+    } else if (mo == 1 && d == 1) {
+        year = y;
+    } else {
+        return 0;
+    }
+    return (toUnixSeconds(year, 1, 1, 0, 0, 0) - (int64_t)utcOffsetMinutes * 60) *
+           kUsPerSecond;
+}
+
+int64_t nextNewYearUs(int64_t unixUs, int32_t utcOffsetMinutes) {
+    int y, mo, d, h, mi, s;
+    localTime(unixUs, utcOffsetMinutes, y, mo, d, h, mi, s);
+    return (toUnixSeconds(y + 1, 1, 1, 0, 0, 0) - (int64_t)utcOffsetMinutes * 60) *
+           kUsPerSecond;
+}
+
+int64_t newYearLightsOnUs(int64_t midnightUs, const ShowHours& hours) {
+    return midnightUs - kUsPerDay + (int64_t)hours.startMinute * 60 * kUsPerSecond;
+}
+
+int64_t newYearLightsOffUs(int64_t midnightUs) {
+    return midnightUs + kNewYearCelebrateSeconds * kUsPerSecond;
 }
 
 void localTime(int64_t unixUs, int32_t utcOffsetMinutes, int& year,

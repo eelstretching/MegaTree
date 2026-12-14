@@ -33,6 +33,10 @@ prop's own help):
     strands [N|off] [O]    every strand red, green, blue, ... from the left, to
                            spot a duplicated strand; N lights strand N alone,
                            white; off goes back to the show (tree only)
+    newyear [N]     [Y N]  New Year's Eve dry run: N seconds (60 if left out)
+                           before midnight; back by itself at 12:15 pretend
+                           time, or with normal (Y 6100: the tree's countdown
+                           starting)
     help            [?]    the prop's list of commands
     raw "CMD"              any command at all
     shell                  an interactive session with one prop (quit to leave)
@@ -81,6 +85,7 @@ COMMANDS = {
     "reel": ("V", 0, None),
     "ruler": ("R", 1, ["tree"]),
     "strands": ("O", 1, ["tree"]),
+    "newyear": ("Y", 1, None),
     "help": ("?", 0, None),
 }
 

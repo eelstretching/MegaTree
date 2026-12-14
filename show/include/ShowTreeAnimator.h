@@ -6,6 +6,7 @@
 #include "Animator.h"
 #include "ArcadeScene.h"
 #include "Menorah.h"
+#include "NewYearScene.h"
 #include "SantaFlight.h"
 #include "ShowDirector.h"
 #include "Topper.h"
@@ -24,7 +25,11 @@ class ShowTopper {
     TopperAnimation* current = nullptr;
     TopperAnimation* hanukkahScene = nullptr;
     TopperAnimation* santaFaceScene = nullptr;
+    TopperAnimation* newYearCountdown = nullptr;
+    TopperAnimation* newYearCelebrate = nullptr;
     uint32_t owedUs = 0;
+
+    void begin(TopperAnimation* a);
 
    public:
     ShowTopper(Topper* topper, uint8_t brightness)
@@ -40,6 +45,19 @@ class ShowTopper {
     /// @brief What the topper shows while the tree shows Santa's face.
     void setSantaFace(TopperAnimation* a) { santaFaceScene = a; }
 
+    /// @brief What the topper shows during the tree's New Year's countdown,
+    /// and after midnight.
+    void setNewYear(TopperAnimation* countdown, TopperAnimation* celebrate) {
+        newYearCountdown = countdown;
+        newYearCelebrate = celebrate;
+    }
+
+    /// @brief Starts the New Year's countdown's animation, or the
+    /// celebration's.
+    void startNewYear(bool celebrating) {
+        begin(celebrating ? newYearCelebrate : newYearCountdown);
+    }
+
     /// @brief Starts a scene.
     /// @param hanukkah if true, the Hanukkah animation (if there is one) in
     /// place of the scene's own
@@ -49,7 +67,8 @@ class ShowTopper {
 
     /// @brief Steps (as often as the animation's due), fades and shows the
     /// topper for one frame of the tree.
-    void frame(ShowDirector& director, uint32_t usPerFrame);
+    /// @param level the fade level out of 255, or -1 for the director's
+    void frame(ShowDirector& director, uint32_t usPerFrame, int level = -1);
 
     /// @brief Shows the topper as the O command's last strand for one frame:
     /// all one color, or dark.
@@ -76,6 +95,17 @@ class ShowTreeAnimator : public Animator {
     Animation* santaFaceScene = nullptr;
     ArcadeScene* arcade = nullptr;
     SantaFlight* santa = nullptr;
+    // New Year's Eve: the countdown, whether it's playing, and whether it's
+    // past midnight (for the topper).
+    NewYearScene* newYearScene = nullptr;
+    bool inNewYear = false;
+    bool newYearCelebrating = false;
+
+    /// @brief Starts (or stops) the New Year's countdown when the director
+    /// says it's time.
+    /// @return true if the show's own scene has to start again (the
+    /// countdown's over and the show's still on)
+    bool checkNewYear();
     // In the reel, Santa takes off a few seconds into this Hearth.
     bool reelSantaDue = false;
 
@@ -155,6 +185,13 @@ class ShowTreeAnimator : public Animator {
         scenes[scene] = s;
         director.enableSanta(scene, s->getFirstUs(), s->getEveryUs(),
                              s->flightUs());
+    }
+
+    /// @brief Plays the New Year's Eve countdown in place of the loop on
+    /// New Year's Eve, from when the countdown starts until lights off.
+    void setNewYear(NewYearScene* s) {
+        newYearScene = s;
+        director.enableNewYear(s->countdownUs());
     }
 
     uint64_t clockUs() override { return director.clockUs(); }

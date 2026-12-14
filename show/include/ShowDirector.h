@@ -51,6 +51,12 @@
 ///   O n   Strand n (from 1) alone, white, everything else dark.
 ///   O off Back to the show. N stops it too; it stops itself after 20
 ///         minutes.
+///   Y [n] New Year's Eve dry run: move this prop's clock to n seconds (60
+///         if left out) before midnight on the coming New Year's Eve, so the
+///         MegaTree's countdown, final ten and fireworks play now. Out of
+///         step until N, and it goes back by itself once that pretend New
+///         Year's show is over (a quarter past midnight). show/cmd.py
+///         newyear sends it to every prop at once.
 namespace show {
 
 class ShowDirector {
@@ -116,6 +122,14 @@ class ShowDirector {
     void stopReel(const char* why);
     void printLocal(int64_t unixUs);
     void formatLocal(int64_t unixUs, char* buf, int size);
+
+    // New Year's Eve: whether this prop has the countdown (the MegaTree),
+    // and how long it takes; the latest frame's time; and a Y dry run's
+    // pretend midnight (0 for none).
+    bool hasNewYear = false;
+    int64_t newYearCountdownUs = 0;
+    int64_t frameTimeUs = 0;
+    int64_t dryRunMidnightUs = 0;
 
     char line[32];
     int lineLen = 0;
@@ -273,6 +287,40 @@ class ShowDirector {
         }
         return night;
     }
+
+    /// @brief Says this prop plays the New Year's Eve countdown (the
+    /// MegaTree), which takes countdownUs before midnight.
+    void enableNewYear(int64_t countdownUs) {
+        hasNewYear = true;
+        newYearCountdownUs = countdownUs;
+    }
+
+    /// @brief If this frame is on New Year's Eve or New Year's Day, the
+    /// midnight between them, in microseconds since 1970 (UTC); otherwise 0.
+    int64_t newYearMidnight() const {
+        return newYearMidnightUs(frameTimeUs, hours.utcOffsetMinutes);
+    }
+
+    /// @brief The year that starts at that midnight.
+    int newYearYear() const;
+
+    /// @brief Whether this frame is in the New Year's countdown (or the
+    /// celebration after it), which the MegaTree plays in place of the loop.
+    /// Never in the reel.
+    bool newYear() const {
+        if (!hasNewYear || !pos.on || reelPlaying) {
+            return false;
+        }
+        int64_t midnight = newYearMidnight();
+        return midnight != 0 &&
+               frameTimeUs >= midnight - newYearCountdownUs &&
+               frameTimeUs < newYearLightsOffUs(midnight);
+    }
+
+    /// @brief The fade level for the New Year's scene: in from black when
+    /// the countdown starts, out to black at lights off, and full between,
+    /// whatever the loop's scenes are doing.
+    uint8_t newYearLevel() const;
 
     /// @brief Prints the commands.
     void printHelp();

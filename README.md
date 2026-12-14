@@ -180,7 +180,6 @@ Every `.uf2` lands in `build-pb/`:
 | `LeapingArches`, `ArchPatternTest` | Arch animations; arch pattern test (`n`/`p`/space/`+`/`-`) |
 | `MiniTreeCheck` | Mini tree wiring check |
 | `StarTopper`, `TopperOrder`, `TopperOrderMini` | Star topper animations; topper pixel order checks |
-| `NewYear` | The New Year's Eve countdown |
 
 ### Rtc-only builds (no WiFi)
 
@@ -199,28 +198,17 @@ wipes its OTA slot; load the WiFi build over USB again to get OTA back.
 
 ## New Year's Eve countdown
 
-`NewYear` is a separate firmware for New Year's Eve, built from `NewYear.cpp`
-and the `newyear/` library. One pixel goes dark per second for the last
-6,400 seconds (1 h 46 m 40 s) before midnight, working down from the top of
-the tree. Twinkles play in the part that's still lit. The last minute pulses
-with the seconds shown big, the last ten seconds zoom in digit by digit, and
-midnight brings a flash, fireworks and the new year.
+New Year's Eve is part of the show (`ShowTree`), so there's nothing to load
+on the night: on 31 December the show stays on until 12:15 am, and the
+MegaTree leaves the loop at about 10:20 pm for the countdown, one pixel off
+the ground going dark a second from the top down, then the last minute, the
+last ten seconds and fireworks at midnight. `Y` on the serial port (or
+`show/cmd.py newyear`) is a dry run. See "New Year's Eve" in
+[show/README.md](show/README.md).
 
-The time comes from the board's DS3231 RTC, which keeps UTC. Set
-`UTC_OFFSET_MINUTES` in `NewYear.cpp` to the tree's time zone. Over serial:
-
-| Command | What it does |
-|---|---|
-| `T 2026-12-31 22:00:00` | Set the local time (and the RTC) |
-| `R` | Rehearse the whole countdown at 60x, in under 2 minutes |
-| `R 15 1` | Rehearse the last 15 seconds in real time |
-| `N` | Stop rehearsing and go back to the real time |
-| `S` | Print the status |
-
-`S` also says whether the show knows the time.
-
-It needs PicoLEDs with `TwinkleFox` and `Fireworks2D`
-(eelstretching/PicoLEDs#2).
+(It used to be a separate `NewYear` firmware; that's gone, replaced by the
+show's version, which has the show's time keeping, WiFi, self-healing and
+star.)
 
 ## Show docs
 
