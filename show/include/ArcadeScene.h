@@ -23,8 +23,15 @@ class ArcadeScene : public Animation {
 
     /// @param canvas the tree, 200 pixels up and 32 strands across
     /// @param background what shows round the game; stepped every frame
-    ArcadeScene(Canvas* canvas, Animation* background)
-        : Animation(canvas, nullptr, 0), background(background) {
+    /// @param snakeOn, tetrisOn the grids the games play on, or nullptr for
+    /// the MegaTree's (TreeSnake::shape(), TreeTetris::shape()); not copied
+    ArcadeScene(Canvas* canvas, Animation* background,
+                const arcade::ConeGrid* snakeOn = nullptr,
+                const arcade::ConeGrid* tetrisOn = nullptr)
+        : Animation(canvas, nullptr, 0),
+          background(background),
+          snakeOn(snakeOn != nullptr ? snakeOn : &snakeGrid),
+          tetrisOn(tetrisOn != nullptr ? tetrisOn : &tetrisGrid) {
         setName("Arcade");
     }
 
@@ -42,6 +49,8 @@ class ArcadeScene : public Animation {
    private:
     Animation* background;
     Game game = SNAKE;
+    const arcade::ConeGrid* snakeOn;
+    const arcade::ConeGrid* tetrisOn;
     // About 6 KB between them: kept off core 0's stack, which main() has
     // already filled with the show's animations.
     static arcade::TreeSnake snake;

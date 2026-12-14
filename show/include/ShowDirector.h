@@ -7,6 +7,7 @@
 
 #include "ShowSchedule.h"
 #include "ShowTime.h"
+#include "pico/time.h"
 
 /// Core 0's side of the show: knows the show time (through a ShowClock),
 /// works out the scene and fade level each frame, and takes commands over
@@ -42,6 +43,12 @@
 ///   R n   (Props with a ruler: the MegaTree.) Light the bottom n pixels of
 ///         every strand, in blocks of 5, to count how many lie on the
 ///         ground. R or R 0 stops it; it stops itself after 20 minutes.
+///
+/// A prop given a playlist (setPlaylist(), the office tree) has no show
+/// hours and no wall clock: it plays its list from power on, round and
+/// round, on the board's own timer. Its commands are its own (printHelp()):
+/// J skips to the next scene, G n holds scene n, N goes back to the list,
+/// B n sets the brightness, and F, H, P, W and O as above.
 ///         show/ruler.py does the same over WiFi.
 ///   O     (Props with a ruler.) Strand colors: every strand lit red, green,
 ///         blue, red, ... from the left, so a strand showing its neighbor's
@@ -134,6 +141,31 @@ class ShowDirector {
     char line[32];
     int lineLen = 0;
 
+    // The playlist (setPlaylist): the list, when it started on this board's
+    // own timer, which entry is playing, and the entry held by G (-1 for
+    // none) since when.
+    const ReelScene* playlist = nullptr;
+    int playlistLen = 0;
+    int64_t playBaseUs = 0;
+    int64_t playStartUs = 0;
+    int playIndex = 0;
+    int pinned = -1;
+    int64_t pinnedAtUs = 0;
+    // The brightness B set, or 0 for the prop's own.
+    uint8_t userBrightness = 0;
+    bool (*extraCommand)(const char* cmd) = nullptr;
+    const char* extraHelp = nullptr;
+
+    void playlistCommand(const char* cmd);
+    void printPlaylistStatus();
+    void printPlaylistHelp();
+    /// @brief Jumps to the start of an entry of the playlist.
+    /// @param hold whether to stay on it (G) or carry on round from it
+    void goToEntry(int i, bool hold);
+    /// @brief The first entry of the playlist that's this scene with these
+    /// flags (any of them, or none if flags is 0), or -1.
+    int findEntry(SceneId id, uint8_t flags) const;
+
     void command(const char* cmd);
 
     /// @brief Shifts this prop's clock so that a scene started a moment ago,
@@ -146,6 +178,9 @@ class ShowDirector {
     /// @brief The show time, in microseconds since 1970 (UTC), for the
     /// animators' clockUs().
     uint64_t clockUs() {
+        if (playlist != nullptr) {
+            return (uint64_t)((int64_t)time_us_64() + playBaseUs);
+        }
         int64_t t = clock.nowUs();
         return t > 0 ? (uint64_t)t : 0;
     }
@@ -167,7 +202,39 @@ class ShowDirector {
 
     /// @brief A brightness scaled by the current fade level.
     uint8_t faded(uint8_t brightness) {
+        if (userBrightness > 0) {
+            brightness = userBrightness;
+        }
         return (uint8_t)((uint32_t)brightness * pos.level / 255);
+    }
+
+    /// @brief Plays a list of scenes, round and round from power on, in
+    /// place of the show's schedule: no show hours, no wall clock (the time
+    /// is this board's own timer, so neither a DS3231 nor WiFi is needed),
+    /// and the playlist's commands (see printHelp()). For the office tree.
+    /// Each entry's flags pick what plays in its scene (Santa's face, Snake,
+    /// Tetris, the menorah).
+    /// @param list the scenes (not copied: keep it around)
+    /// @param n how many
+    /// @param seed varies the picks that go by the time (Leap's colors, the
+    /// games) from one power on to the next
+    void setPlaylist(const ReelScene* list, int n, uint32_t seed);
+
+    /// @brief Whether there's a playlist, and which entry of it is playing.
+    bool hasPlaylist() const { return playlist != nullptr; }
+    int playlistIndex() const { return playIndex; }
+
+    /// @brief A name for a playlist entry: its scene's, or what its flags put
+    /// in its place.
+    static const char* entryName(const ReelScene& e);
+
+    /// @brief Adds commands of the prop's own: any command the director
+    /// doesn't know goes to it first.
+    /// @param handler returns true if it took the command
+    /// @param help lines for the help, or nullptr
+    void setExtraCommands(bool (*handler)(const char* cmd), const char* help) {
+        extraCommand = handler;
+        extraHelp = help;
     }
 
     /// @brief Reads any serial commands waiting, without blocking. Call once
@@ -217,7 +284,7 @@ class ShowDirector {
         if (pos.scene != CITGO) {
             return false;
         }
-        if (reelPlaying) {
+        if (reelPlaying || playlist != nullptr) {
             return (pos.reelFlags & REEL_SANTA_FACE) != 0;
         }
         if (santaFaceOverride != 0) {
@@ -235,6 +302,11 @@ class ShowDirector {
     /// or as P said. Never in the reel.
     /// @return 0 for none, 1 for Snake, 2 for Tetris
     int arcadeGame() const {
+        if (playlist != nullptr) {
+            return (pos.reelFlags & REEL_SNAKE)    ? 1
+                   : (pos.reelFlags & REEL_TETRIS) ? 2
+                                                   : 0;
+        }
         if (pos.scene != CANDY_CANE || reelPlaying) {
             return 0;
         }
@@ -280,6 +352,11 @@ class ShowDirector {
     int menorahNight() {
         if (pos.scene != GREETINGS) {
             return 0;
+        }
+        if (playlist != nullptr) {
+            return (pos.reelFlags & REEL_MENORAH)
+                       ? (nightOverride > 0 ? nightOverride : 8)
+                       : 0;
         }
         int night = hanukkahNight();
         if (reelPlaying) {

@@ -137,6 +137,10 @@ struct FlightShape {
     /// MegaTree's strands are 7" apart at the bottom, its pixels about 1.1"
     /// apart up the strands.
     float pxPerStrandAtBottom = 6.4f;
+    /// @brief Where the strands would meet, in pixels up them, or 0 for the
+    /// top of the canvas (height), as on the MegaTree. A tree that's nearly a
+    /// cylinder (the office tree) has them meet far above its top.
+    float apexPx = 0;
     /// @brief How long the background takes to dim before the team comes in,
     /// and to come back up after the sparkles have gone.
     uint32_t dimUs = 1500000;
@@ -241,7 +245,8 @@ class Flight {
 
     /// @brief How many pixels up the strand a cell takes, at a height.
     float cellPx(float x) const {
-        float c = s.pxPerStrandAtBottom * (1.0f - x / (float)s.height);
+        float apex = s.apexPx > 0 ? s.apexPx : (float)s.height;
+        float c = s.pxPerStrandAtBottom * (1.0f - x / apex);
         return c < 1.5f ? 1.5f : c;
     }
 
