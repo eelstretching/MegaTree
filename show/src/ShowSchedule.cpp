@@ -67,16 +67,30 @@ Position locate(int64_t unixUs, const ShowHours& hours, bool alwaysOn) {
     return pos;
 }
 
-Position locateReel(int64_t unixUs, int64_t startUs) {
+uint32_t playlistSeconds(const ReelScene* list, int n, uint32_t gapSeconds) {
+    uint32_t s = gapSeconds;
+    for (int i = 0; i < n; i++) {
+        s += list[i].seconds;
+    }
+    return s;
+}
+
+Position locatePlaylist(int64_t unixUs, int64_t startUs, const ReelScene* list,
+                        int n, uint32_t gapSeconds, int* index) {
     Position pos = {};
-    pos.scene = kReel[0].id;
+    pos.scene = list[0].id;
     pos.sceneStartUs = startUs;
-    if (unixUs < startUs) {
+    if (index != nullptr) {
+        *index = 0;
+    }
+    uint32_t total = playlistSeconds(list, n, gapSeconds);
+    if (unixUs < startUs || total == 0) {
         return pos;
     }
-    int64_t t = (unixUs - startUs) % ((int64_t)kReelSeconds * kUsPerSecond);
+    int64_t t = (unixUs - startUs) % ((int64_t)total * kUsPerSecond);
     int64_t offset = 0;
-    for (const ReelScene& sc : kReel) {
+    for (int i = 0; i < n; i++) {
+        const ReelScene& sc = list[i];
         int64_t len = (int64_t)sc.seconds * kUsPerSecond;
         if (t < offset + len) {
             pos.on = true;
@@ -87,17 +101,27 @@ Position locateReel(int64_t unixUs, int64_t startUs) {
             pos.sceneStartUs = unixUs - pos.usIntoScene;
             pos.level = minLevel(fadeLevel(pos.usIntoScene),
                                  fadeLevel(len - pos.usIntoScene));
+            if (index != nullptr) {
+                *index = i;
+            }
             return pos;
         }
         offset += len;
     }
     //
     // The black between one time round and the next.
-    pos.scene = kReel[kReelScenes - 1].id;
-    pos.seconds = kReelGapSeconds;
+    pos.scene = list[n - 1].id;
+    pos.seconds = gapSeconds;
     pos.usIntoScene = t - offset;
     pos.sceneStartUs = unixUs - pos.usIntoScene;
+    if (index != nullptr) {
+        *index = n - 1;
+    }
     return pos;
+}
+
+Position locateReel(int64_t unixUs, int64_t startUs) {
+    return locatePlaylist(unixUs, startUs, kReel, kReelScenes, kReelGapSeconds);
 }
 
 int reelRound(int64_t unixUs, int64_t startUs) {

@@ -12,6 +12,46 @@ namespace show {
 
 bool ShowDirector::update(uint64_t frameUs) {
     TimeService::noteFrame();
+    if (playlist != nullptr) {
+        if (strandTest != 0 && time_us_64() >= strandTestEndUs) {
+            setStrandTest(0, "20 minutes are up");
+        }
+        if (playStartUs < 0) {
+            playStartUs = (int64_t)frameUs;
+        }
+        if (pinned >= 0) {
+            //
+            // Held on one entry (G): it plays on and on from when it was
+            // picked, fading in once.
+            const ReelScene& e = playlist[pinned];
+            pos = {};
+            pos.on = true;
+            pos.scene = e.id;
+            pos.reelFlags = e.flags;
+            pos.seconds = e.seconds;
+            pos.sceneStartUs = pinnedAtUs;
+            pos.usIntoScene = (int64_t)frameUs - pinnedAtUs;
+            pos.level = pos.usIntoScene <= 0         ? 0
+                        : pos.usIntoScene >= kFadeUs ? 255
+                                                     : (uint8_t)(pos.usIntoScene * 255 / kFadeUs);
+            playIndex = pinned;
+        } else {
+            pos = locatePlaylist((int64_t)frameUs, playStartUs, playlist,
+                                 playlistLen, 0, &playIndex);
+        }
+        bool starts = pos.on && (!wasOn || pos.scene != scene ||
+                                 pos.sceneStartUs != sceneStartUs);
+        if (starts) {
+            scene = pos.scene;
+            sceneStartUs = pos.sceneStartUs;
+        }
+        if (starts || time_us_64() - lastStatusUs > 60 * 1000000ull) {
+            printStatus();
+            lastStatusUs = time_us_64();
+        }
+        wasOn = pos.on;
+        return starts;
+    }
     int64_t cue;
     if (TimeService::takeReelCue(cue)) {
         if (cue > 0) {
@@ -201,6 +241,10 @@ static void printBuild() {
 }
 
 void ShowDirector::printStatus() {
+    if (playlist != nullptr) {
+        printPlaylistStatus();
+        return;
+    }
     TimeStatus ts = TimeService::status();
     if (ts.source == TimeSource::NONE) {
         printf("Show: dark, waiting for the time (rtc %s, wifi %s)\n",
@@ -288,6 +332,10 @@ void ShowDirector::printStatus() {
 }
 
 void ShowDirector::printHelp() {
+    if (playlist != nullptr) {
+        printPlaylistHelp();
+        return;
+    }
     printf("Show commands (type one and press Enter), build %s:\n",
            SHOW_BUILD_VERSION);
     printf("  S    status: the time, the scene, and whether it's show hours\n");
@@ -412,6 +460,10 @@ void ShowDirector::goToScene(SceneId id) {
 void ShowDirector::command(const char* cmd) {
     while (*cmd == ' ') {
         cmd++;
+    }
+    if (playlist != nullptr) {
+        playlistCommand(cmd);
+        return;
     }
     switch (*cmd) {
         case 'S':
@@ -593,7 +645,293 @@ void ShowDirector::command(const char* cmd) {
         case 0:
             break;
         default:
-            printHelp();
+            if (extraCommand == nullptr || !extraCommand(cmd)) {
+                printHelp();
+            }
+    }
+}
+
+void ShowDirector::setPlaylist(const ReelScene* list, int n, uint32_t seed) {
+    playlist = n > 0 ? list : nullptr;
+    playlistLen = n;
+    //
+    // The playlist's clock is this board's own timer, moved on by a random
+    // number of whole seconds (up to about three years): the picks that go
+    // by the time a scene started (Leap's colors, the games) then differ
+    // from one power on to the next, rather than replaying the same show.
+    playBaseUs = (int64_t)(seed % 100000000u + 1000000u) * kUsPerSecond;
+    playStartUs = -1;
+    pinned = -1;
+}
+
+const char* ShowDirector::entryName(const ReelScene& e) {
+    if (e.flags & REEL_SNAKE) {
+        return "Snake";
+    }
+    if (e.flags & REEL_TETRIS) {
+        return "Tetris";
+    }
+    if (e.flags & REEL_SANTA_FACE) {
+        return "Santa's face";
+    }
+    if (e.flags & REEL_MENORAH) {
+        return "Menorah";
+    }
+    return kScenes[e.id].name;
+}
+
+int ShowDirector::findEntry(SceneId id, uint8_t flags) const {
+    int any = -1;
+    for (int i = 0; i < playlistLen; i++) {
+        const ReelScene& e = playlist[i];
+        if (flags != 0) {
+            if (e.flags & flags) {
+                return i;
+            }
+            continue;
+        }
+        if (e.id == id) {
+            if ((e.flags & (REEL_SNAKE | REEL_TETRIS | REEL_SANTA_FACE |
+                            REEL_MENORAH)) == 0) {
+                return i;
+            }
+            if (any < 0) {
+                any = i;
+            }
+        }
+    }
+    return any;
+}
+
+void ShowDirector::goToEntry(int i, bool hold) {
+    int64_t now = (int64_t)clockUs();
+    if (hold) {
+        pinned = i;
+        pinnedAtUs = now;
+    } else {
+        pinned = -1;
+    }
+    //
+    // Carrying on round the list from the start of entry i (or, after a
+    // hold, from the start of the entry after it).
+    int64_t offset = 0;
+    int from = hold ? (i + 1) % playlistLen : i;
+    for (int k = 0; k < from; k++) {
+        offset += (int64_t)playlist[k].seconds * kUsPerSecond;
+    }
+    playStartUs = now - offset;
+}
+
+void ShowDirector::printPlaylistStatus() {
+    uint64_t up = time_us_64() / 1000000;
+    const ReelScene& e = playlist[playIndex];
+    printf("Show: %s ", entryName(e));
+    printDuration(pos.usIntoScene);
+    if (pinned >= 0) {
+        printf(" [HELD on %d: N to go on]", pinned + 1);
+    } else {
+        printf("/");
+        printDuration((int64_t)pos.seconds * kUsPerSecond);
+        printf(" (%d of %d)", playIndex + 1, playlistLen);
+    }
+    printf(" | brightness %d%s | up %llu:%02llu:%02llu", 
+           userBrightness, userBrightness ? " (B)" : "",
+           (unsigned long long)(up / 3600), (unsigned long long)(up / 60 % 60),
+           (unsigned long long)(up % 60));
+    if (leapRainbow) {
+        printf(" [rainbow Leap: W]");
+    }
+    printf("\n");
+    printBuild();
+    TimeService::printHealth();
+}
+
+void ShowDirector::printPlaylistHelp() {
+    printf("Show commands (type one and press Enter), build %s:\n",
+           SHOW_BUILD_VERSION);
+    printf("  S    status: the scene, how far in, the brightness\n");
+    printf("  J    skip to the next scene\n");
+    printf("  G n  go to scene n (1-%d) and stay on it\n", playlistLen);
+    printf("  N    back to the list: carry on round from the next scene\n");
+    printf("  B n  brightness n (1-255) until a reboot; B alone: back to the\n"
+           "       firmware's own\n");
+    if (hasSanta) {
+        printf("  F    Santa and his reindeer fly across now, in %s\n",
+               kScenes[santaScene].name);
+    }
+    if (findEntry(CITGO, REEL_SANTA_FACE) >= 0) {
+        printf("  H    Santa's face now\n");
+    }
+    if (findEntry(CANDY_CANE, REEL_SNAKE) >= 0 ||
+        findEntry(CANDY_CANE, REEL_TETRIS) >= 0) {
+        printf("  P n  Snake (P 1) or Tetris (P 2) now\n");
+    }
+    printf("  W    Leap now in rainbow colors (W 2: Leap2), and from then on\n"
+           "       until N\n");
+    printf("  L    print the log (it survives a reboot)\n");
+    if (strandCount > 0) {
+        printf("  O    strand colors: every strand red, green, blue, ... in\n"
+               "       order, the first of each 8 with a white band halfway\n"
+               "       up; O n strand n (1-%d) alone, white; O off (or N) stops\n",
+               strandCount);
+    }
+    if (extraHelp != nullptr) {
+        printf("%s", extraHelp);
+    }
+    printf("  ?    this help\n");
+    printf("Scenes, round and round from power on:\n");
+    for (int i = 0; i < playlistLen; i++) {
+        printf("  %2d %-13s %3lu s\n", i + 1, entryName(playlist[i]),
+               (unsigned long)playlist[i].seconds);
+    }
+    printf("Once round: %lu s\n",
+           (unsigned long)playlistSeconds(playlist, playlistLen, 0));
+}
+
+void ShowDirector::playlistCommand(const char* cmd) {
+    int i;
+    switch (*cmd) {
+        case 'S':
+        case 's':
+            printStatus();
+            break;
+        case 'L':
+        case 'l':
+            ShowLog::dump();
+            break;
+        case 'J':
+        case 'j':
+            if (strandTest != 0) {
+                setStrandTest(0, "J");
+            }
+            i = (playIndex + 1) % playlistLen;
+            goToEntry(i, false);
+            printf("Skipping to %s\n", entryName(playlist[i]));
+            break;
+        case 'G':
+        case 'g':
+            i = atoi(cmd + 1);
+            if (i < 1 || i > playlistLen) {
+                printf("G needs a scene number from 1 to %d (? lists them)\n",
+                       playlistLen);
+                break;
+            }
+            goToEntry(i - 1, true);
+            printf("Holding %s (N carries on round)\n",
+                   entryName(playlist[i - 1]));
+            break;
+        case 'N':
+        case 'n':
+            if (strandTest != 0) {
+                setStrandTest(0, "N");
+            }
+            leapRainbow = false;
+            nightOverride = 0;
+            if (pinned >= 0) {
+                i = pinned;
+                goToEntry(i, true);
+                pinned = -1;
+                printf("Carrying on round the scenes\n");
+            } else {
+                printf("Already going round the scenes\n");
+            }
+            break;
+        case 'B':
+        case 'b':
+            i = atoi(cmd + 1);
+            if (i < 0 || i > 255) {
+                printf("B takes a brightness from 1 to 255 (B alone for the "
+                       "firmware's own)\n");
+                break;
+            }
+            userBrightness = (uint8_t)i;
+            if (i == 0) {
+                printf("Brightness: the firmware's own\n");
+            } else {
+                printf("Brightness %d of 255 (until a reboot)\n", i);
+            }
+            break;
+        case 'F':
+        case 'f':
+            i = hasSanta ? findEntry(santaScene, 0) : -1;
+            if (i < 0) {
+                printHelp();
+                break;
+            }
+            goToEntry(i, false);
+            santaAsked = true;
+            printf("Santa's on his way\n");
+            break;
+        case 'H':
+        case 'h':
+            i = findEntry(CITGO, REEL_SANTA_FACE);
+            if (i < 0) {
+                printHelp();
+                break;
+            }
+            goToEntry(i, false);
+            printf("Going to Santa's face\n");
+            break;
+        case 'P':
+        case 'p': {
+            int n = atoi(cmd + 1);
+            if (n == 0) {
+                n = lastArcade == 1 ? 2 : 1;
+            }
+            i = findEntry(CANDY_CANE, n == 2 ? REEL_TETRIS : REEL_SNAKE);
+            if (i < 0 || n > 2) {
+                printHelp();
+                break;
+            }
+            lastArcade = n;
+            goToEntry(i, false);
+            printf("Going to %s\n", n == 1 ? "Snake" : "Tetris");
+            break;
+        }
+        case 'W':
+        case 'w': {
+            bool two = atoi(cmd + 1) == 2;
+            i = findEntry(two ? LEAP2 : LEAP, 0);
+            if (i < 0) {
+                printHelp();
+                break;
+            }
+            leapRainbow = true;
+            goToEntry(i, false);
+            printf("Going to %s, rainbow (until N)\n", two ? "Leap2" : "Leap");
+            break;
+        }
+        case 'O':
+        case 'o': {
+            if (strandCount == 0) {
+                printHelp();
+                break;
+            }
+            const char* arg = cmd + 1;
+            while (*arg == ' ') {
+                arg++;
+            }
+            if (*arg == 0) {
+                setStrandTest(-1, "O");
+            } else if (*arg == 'o' || *arg == 'O' || *arg == '0') {
+                setStrandTest(0, "O off");
+            } else {
+                int n = atoi(arg);
+                if (n < 1 || n > strandCount) {
+                    printf("O n needs a strand number from 1 to %d\n",
+                           strandCount);
+                    break;
+                }
+                setStrandTest(n, "O n");
+            }
+            break;
+        }
+        case 0:
+            break;
+        default:
+            if (extraCommand == nullptr || !extraCommand(cmd)) {
+                printHelp();
+            }
     }
 }
 

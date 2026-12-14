@@ -62,6 +62,9 @@ enum Part : uint8_t {
 /// the middle of the tree is 16), v up the tree from the tip of the beard.
 struct Shape {
     int strands = 32;
+    /// @brief Where the strands would meet, in pixels up them: the top of
+    /// the MegaTree's 200, or far above the top of a tree that's nearly a
+    /// cylinder (the office tree's, whose canvas is the template's HEIGHT).
     int height = 200;
     /// @brief How many pixels up the strand one unit is at the bottom of the
     /// tree (it shrinks to nothing at the top). The same as SantaTeam's and
@@ -71,6 +74,9 @@ struct Shape {
     int chinPx = 68;
     /// @brief The middle of the face, across the strands.
     float mid = 16;
+    /// @brief How many units of the face one strand gap is: 1 on the
+    /// MegaTree, more to fit the face onto fewer strands (the office tree's).
+    float unitsPerStrand = 1;
 };
 
 /// @brief The colors.
@@ -229,7 +235,9 @@ class Face {
         float chin = unitsUp((float)s.chinPx);
         for (int y = 0; y < STRANDS; y++) {
             for (int x = 0; x < HEIGHT; x++) {
-                parts[y][x] = partAt((float)y + 0.5f, unitsUp((float)x + 0.5f) - chin);
+                float u = s.mid + ((float)y + 0.5f - s.mid) * s.unitsPerStrand;
+                float v = (unitsUp((float)x + 0.5f) - chin) * s.unitsPerStrand;
+                parts[y][x] = partAt(u, v);
             }
         }
     }

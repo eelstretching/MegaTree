@@ -31,7 +31,7 @@ bool ArcadeScene::step() {
     background->step();
     Canvas* c = canvas;
     int64_t t = (int64_t)elapsedUs();
-    const arcade::ConeGrid& grid = game == TETRIS ? tetrisGrid : snakeGrid;
+    const arcade::ConeGrid& grid = game == TETRIS ? *tetrisOn : *snakeOn;
     //
     // Dim the night sky to a quarter over the playing field.
     for (int y = grid.firstStrand(); y <= grid.lastStrand(); y++) {

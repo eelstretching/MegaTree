@@ -155,6 +155,11 @@ enum ReelFlag : uint8_t {
     /// @brief Santa's face in place of the Citgo sign (Citgo). Without it,
     /// Citgo shows the sign.
     REEL_SANTA_FACE = 4,
+    /// @brief Snake playing itself in place of the scene (Candy cane), on
+    /// a tree with the games. Only in a playlist (the office tree's).
+    REEL_SNAKE = 8,
+    /// @brief Tetris playing itself in place of the scene (Candy cane).
+    REEL_TETRIS = 16,
 };
 
 struct ReelScene {
@@ -224,6 +229,21 @@ Position locate(int64_t unixUs, const ShowHours& hours = ShowHours(),
 /// @param startUs when the reel started (the same on every prop)
 /// @return on is false before startUs and in the black between times round
 Position locateReel(int64_t unixUs, int64_t startUs);
+
+/// @brief Works out where a playlist is: the reel's scheme with any list of
+/// scenes, round and round from startUs, each scene fading in and out, with
+/// gapSeconds of black after the last one. locateReel() is this with kReel.
+/// The office tree plays its own list this way, from power on.
+/// @param unixUs the time, in microseconds since 1970 (UTC), or any other
+/// clock as long as startUs is on the same one
+/// @param startUs when the list started
+/// @param index set to which entry of the list is playing (or the last, in
+/// the black), if not null
+Position locatePlaylist(int64_t unixUs, int64_t startUs, const ReelScene* list,
+                        int n, uint32_t gapSeconds, int* index = nullptr);
+
+/// @brief How long one time round a playlist takes, including the black.
+uint32_t playlistSeconds(const ReelScene* list, int n, uint32_t gapSeconds);
 
 /// @brief Which time round the reel this is (1 for the first), or 0 before
 /// it starts. For the status line.

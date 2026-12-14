@@ -244,6 +244,32 @@ int main() {
         CHECK(picks[0] > all / 2 && picks[0] < all * 4 / 5);
     }
 
+    {
+        // A playlist (the office tree's): no gap, round and round from its
+        // start, each entry fading in and out, its flags carried through.
+        static const ReelScene list[] = {
+            {HEARTH, 45, 0},
+            {CANDY_CANE, 30, REEL_SNAKE},
+            {CANDY_CANE, 30, 0},
+        };
+        int64_t start = 5 * kUsPerSecond;
+        CHECK(playlistSeconds(list, 3, 0) == 105);
+        int i = -1;
+        Position p = locatePlaylist(start, start, list, 3, 0, &i);
+        CHECK(p.on && p.scene == HEARTH && i == 0 && p.level == 0);
+        p = locatePlaylist(start + 50 * kUsPerSecond, start, list, 3, 0, &i);
+        CHECK(p.on && p.scene == CANDY_CANE && i == 1 &&
+              p.reelFlags == REEL_SNAKE && p.level == 255);
+        CHECK(p.sceneStartUs == start + 45 * kUsPerSecond);
+        p = locatePlaylist(start + 80 * kUsPerSecond, start, list, 3, 0, &i);
+        CHECK(p.scene == CANDY_CANE && i == 2 && p.reelFlags == 0);
+        CHECK(p.sceneStartUs == start + 75 * kUsPerSecond);
+        p = locatePlaylist(start + 106 * kUsPerSecond, start, list, 3, 0, &i);
+        CHECK(p.on && p.scene == HEARTH && i == 0);
+        CHECK(p.sceneStartUs == start + 105 * kUsPerSecond);
+        CHECK(!locatePlaylist(start - 1, start, list, 3, 0, &i).on);
+    }
+
     if (failures == 0) {
         printf("All schedule tests passed\n");
         return 0;

@@ -186,6 +186,20 @@ if(PICO_CYW43_SUPPORTED)
         pico_add_extra_outputs(ShowTree)
     endif()
 
+    # The office tree: 24 columns of WS2812B strip on a processor board,
+    # playing a showcase loop from power on (no WiFi or wall clock needed).
+    if(PICO_BOARD STREQUAL "led_processor_board")
+        add_executable(ShowOfficeTree ShowOfficeTree.cpp)
+        pico_set_program_name(ShowOfficeTree "ShowOfficeTree")
+        pico_set_program_version(ShowOfficeTree "0.1")
+        pico_enable_stdio_uart(ShowOfficeTree 1)
+        pico_enable_stdio_usb(ShowOfficeTree 1)
+        target_compile_options(ShowOfficeTree PRIVATE -Wall -Wextra)
+        target_link_libraries(ShowOfficeTree ShowTreeAnimator pico_rand pico_stdlib)
+        show_ota(ShowOfficeTree officetree)
+        pico_add_extra_outputs(ShowOfficeTree)
+    endif()
+
     # The mini tree: 7 zig-zag strands of 200 (one tree in 2026).
     add_executable(ShowMiniTree ShowMiniTree.cpp)
     pico_set_program_name(ShowMiniTree "ShowMiniTree")
