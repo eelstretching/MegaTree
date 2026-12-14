@@ -92,8 +92,9 @@ using namespace show;
 #ifndef BRIGHTNESS
 #define BRIGHTNESS 24
 #endif
-// WS2812B strip is green-red-blue, PicoLEDs' default (as on the office
-// sign's panels). If red shows as green, try ColorOrder::ORGB.
+// The strips are green-red-blue (GRB): all_strands, which sends red-green-
+// blue, lit them red with green ticks in place of green with red ones
+// (Steve 2026-12-14). OGRB sends green first.
 #ifndef OFFICE_COLOR_ORDER
 #define OFFICE_COLOR_ORDER ColorOrder::OGRB
 #endif
