@@ -66,11 +66,11 @@ using namespace show;
 #ifndef START_PIN
 #define START_PIN 0
 #endif
-// Pixels in each column. The strips are cut by hand, so set this to the
-// longest one's count: a shorter one just leaves its top pixels unused.
-// -DOFFICE_PX=75, say.
+// Pixels in each column: 100 (a "5 m" roll of 299 made three, one patched
+// to 100 with a spare pixel). A shorter strip just leaves its last pixels
+// unused. -DOFFICE_PX=75, say.
 #ifndef OFFICE_PX
-#define OFFICE_PX 73
+#define OFFICE_PX 100
 #endif
 // 1 if the strips are fed from the top wheel (pixel 1 at the top), 0 if from
 // the bottom. U tries the other way without a rebuild.
@@ -215,8 +215,9 @@ class OfficeSantaFace : public Animation {
         s.height = (int)kApexPx;
         s.pxPerUnitAtBottom = kPxPerStrandAtBottom;
         s.mid = OFFICE_FRONT + 0.5f;
-        s.unitsPerStrand = 2.4f * 73.0f / OFFICE_PX;
-        s.chinPx = OFFICE_PX * 5 / 73;
+        // About 11 columns wide and 58 pixels tall, in the middle.
+        s.unitsPerStrand = 2.4f;
+        s.chinPx = (OFFICE_PX - 58) / 2;
         return s;
     }
 
@@ -274,8 +275,8 @@ static const arcade::ConeGrid tetrisGrid(gameGrid(
     arcade::TreeTetris::kCols, arcade::TreeTetris::kDepth,
     (float)((OFFICE_PX - 6) / arcade::TreeTetris::kDepth), 3));
 
-static_assert(OFFICE_PX >= 50 && OFFICE_PX <= 255,
-              "The pictures are laid out for strips of about 73 pixels");
+static_assert(OFFICE_PX >= 70 && OFFICE_PX <= 255,
+              "Santa's face needs about 64 pixels up the strip");
 static_assert(OFFICE_STRANDS >= 18,
               "Snake needs 16 columns and Tetris 12 (with its walls)");
 
@@ -331,9 +332,9 @@ int main() {
     flight.strands = OFFICE_STRANDS;
     flight.height = OFFICE_PX;
     flight.apexPx = kApexPx;
-    flight.pxPerStrandAtBottom = 3.6f * OFFICE_PX / 73;
-    flight.baseX = 8.0f * OFFICE_PX / 73;
-    flight.rise = 12.0f * OFFICE_PX / 73;
+    flight.pxPerStrandAtBottom = 0.9f * kPxPerStrandAtBottom;
+    flight.baseX = (OFFICE_PX - 50) / 2.0f;
+    flight.rise = 12;
     flight.wave = 3;
     flight.waveStrands = 12;
     SantaFlight santaOverHearth(&canvas, &hearth,

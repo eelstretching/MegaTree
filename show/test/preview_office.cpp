@@ -5,7 +5,7 @@
 //   c++ -std=c++17 -O2 -Wall -Wextra -Ishow/include -I../PicoLEDs/include
 //       show/test/preview_office.cpp -o /tmp/preview_office
 //   /tmp/preview_office ascii face 13000000   # the canvas 13 s in, as text
-//   /tmp/preview_office raw face 20 10 > f    # 10 s at 20 fps, 24 x 73 RGB
+//   /tmp/preview_office raw face 20 10 > f    # 10 s at 20 fps, 23 x 100 RGB
 //
 // Scenes: face, santa, greetings, snake, tetris. A raw frame is the canvas,
 // strand by strand (y), pixels up each (x), 3 bytes a pixel. The geometry
@@ -25,7 +25,7 @@
 #include "TreeTetris.h"
 
 static const int STRANDS = 23;
-static const int PX = 73;
+static const int PX = 100;
 static const int FRONT = STRANDS / 2;
 constexpr float kPxPerStrandAtBottom = 3.14159f * 19.75f / STRANDS / 0.656f;
 constexpr float kApexPx = PX * 9.875f / (9.875f - 6.84f);
@@ -63,7 +63,7 @@ static santaface::Shape faceShape() {
     s.pxPerUnitAtBottom = kPxPerStrandAtBottom;
     s.mid = FRONT + 0.5f;
     s.unitsPerStrand = 2.4f;
-    s.chinPx = 5;
+    s.chinPx = (PX - 58) / 2;
     return s;
 }
 static santaface::Face<STRANDS, PX> face(faceShape());
@@ -73,8 +73,8 @@ static santa::FlightShape flightShape() {
     f.strands = STRANDS;
     f.height = PX;
     f.apexPx = kApexPx;
-    f.pxPerStrandAtBottom = 3.6f;
-    f.baseX = 8;
+    f.pxPerStrandAtBottom = 0.9f * kPxPerStrandAtBottom;
+    f.baseX = (PX - 50) / 2.0f;
     f.rise = 12;
     f.wave = 3;
     f.waveStrands = 12;
