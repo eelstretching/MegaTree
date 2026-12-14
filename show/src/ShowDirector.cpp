@@ -76,9 +76,19 @@ bool ShowDirector::update(uint64_t frameUs) {
     if (strandTest != 0 && time_us_64() >= strandTestEndUs) {
         setStrandTest(0, "20 minutes are up");
     }
+    frameTimeUs = (int64_t)frameUs;
+    if (dryRunMidnightUs != 0 &&
+        frameTimeUs >= newYearLightsOffUs(dryRunMidnightUs) + kFadeUs) {
+        //
+        // The pretend New Year's show is over: back to the real time, so a
+        // forgotten dry run doesn't leave the prop a day out.
+        dryRunMidnightUs = 0;
+        clock.setTestOffsetUs(0);
+        showLog("New Year: the dry run's over; back to the real time");
+    }
     reelPlaying = reel && (int64_t)frameUs >= reelStartUs;
-    pos = reelPlaying ? locateReel((int64_t)frameUs, reelStartUs)
-                      : locate((int64_t)frameUs, hours, alwaysOn);
+    pos = reelPlaying ? locateReel(frameTimeUs, reelStartUs)
+                      : locate(frameTimeUs, hours, alwaysOn);
     if (!clock.valid()) {
         //
         // Until we know the time, stay dark rather than guess.
@@ -123,6 +133,7 @@ void ShowDirector::startReel(int64_t startUs, const char* from) {
     //
     // The reel goes by the shared clock, so this prop's own G offset has to
     // go for it to be in step with the others.
+    dryRunMidnightUs = 0;
     clock.setTestOffsetUs(0);
     int64_t now = clock.nowUs();
     reel = true;
@@ -234,6 +245,26 @@ void ShowDirector::stopReel(const char* why) {
     showLog("Reel: off (%s); back to the show", why);
 }
 
+int ShowDirector::newYearYear() const {
+    int64_t midnight = newYearMidnight();
+    if (midnight == 0) {
+        return 0;
+    }
+    int y, mo, d, h, mi, s;
+    localTime(midnight, hours.utcOffsetMinutes, y, mo, d, h, mi, s);
+    return y;
+}
+
+uint8_t ShowDirector::newYearLevel() const {
+    int64_t midnight = newYearMidnight();
+    if (midnight == 0) {
+        return 0;
+    }
+    uint8_t in = fadeLevel(frameTimeUs - (midnight - newYearCountdownUs));
+    uint8_t out = fadeLevel(newYearLightsOffUs(midnight) - frameTimeUs);
+    return in < out ? in : out;
+}
+
 const char* ShowDirector::buildVersion() { return SHOW_BUILD_VERSION; }
 
 static void printBuild() {
@@ -278,6 +309,24 @@ void ShowDirector::printStatus() {
         printf(" | Hanukkah night %d%s", hanukkahNight(),
                nightOverride > 0 ? " (M)" : "");
     }
+    int64_t midnight = newYearMidnight();
+    if (midnight != 0) {
+        int64_t left = midnight - clock.nowUs();
+        if (left > 0) {
+            printf(" | New Year's Eve: ");
+            int64_t sec = left / kUsPerSecond;
+            printf("%d:%02d:%02d to midnight", (int)(sec / 3600),
+                   (int)(sec / 60 % 60), (int)(sec % 60));
+        } else {
+            printf(" | Happy New Year!");
+        }
+        if (newYear()) {
+            printf(" (countdown on the tree)");
+        } else if (hasNewYear && left > newYearCountdownUs) {
+            printf(" (the tree's countdown starts %d s before)",
+                   (int)(newYearCountdownUs / kUsPerSecond));
+        }
+    }
     if (reelPlaying) {
         printf(" [REEL, time round %d]", reelRound(clock.nowUs(), reelStartUs));
     } else if (reel) {
@@ -289,7 +338,8 @@ void ShowDirector::printStatus() {
         printf(" [always on]");
     }
     if (clock.getTestOffsetUs() != 0) {
-        printf(" [OUT OF STEP: G]");
+        printf(dryRunMidnightUs != 0 ? " [OUT OF STEP: Y]"
+                                     : " [OUT OF STEP: G]");
     }
     uint64_t now = time_us_64();
     printf(" | time from %s %llu s ago", sourceName(ts.source),
@@ -399,6 +449,12 @@ void ShowDirector::printHelp() {
             printf("       (the star is strand %d)\n", strandCount + 1);
         }
     }
+    printf("  Y n  New Year's Eve dry run: this prop's clock to n seconds\n"
+           "       (Y alone: 60) before midnight on the coming New Year's\n"
+           "       Eve%s; out of step until N, and back to the real time\n"
+           "       by itself at a quarter past that pretend midnight\n",
+           hasNewYear ? " (Y 6100 for the start of the tree's countdown)"
+                      : "");
     printf("  ?    this help\n");
 #if SHOW_WIFI
     printf("Over WiFi too: show/cmd.py, or nc %s.local %u\n",
@@ -415,6 +471,11 @@ void ShowDirector::printHelp() {
                kScenes[GREETINGS].name, kHanukkahYear, kHanukkahMonth,
                kHanukkahDay);
     }
+    printf("New Year's Eve: on until %d minutes after midnight%s\n",
+           (int)(kNewYearCelebrateSeconds / 60),
+           hasNewYear ? "; the tree counts down (one pixel a second) and "
+                        "has fireworks"
+                      : "");
     if (hasSanta) {
         printf("Santa: ");
         if (santaFirstUs < 0) {
@@ -441,6 +502,7 @@ void ShowDirector::printHelp() {
 }
 
 void ShowDirector::goToScene(SceneId id) {
+    dryRunMidnightUs = 0;
     clock.setTestOffsetUs(0);
     int64_t now = clock.nowUs();
     Position p = locate(now, hours, true);
@@ -621,11 +683,41 @@ void ShowDirector::command(const char* cmd) {
             }
             break;
         }
+        case 'Y':
+        case 'y': {
+            const char* arg = cmd + 1;
+            while (*arg == ' ') {
+                arg++;
+            }
+            int n = *arg ? atoi(arg) : 60;
+            if (n < 1 || n > 12 * 3600) {
+                printf("Y takes how many seconds before midnight to start, "
+                       "1 to %d\n",
+                       12 * 3600);
+                break;
+            }
+            if (reel) {
+                stopReel("Y");
+            }
+            clock.setTestOffsetUs(0);
+            int64_t now = clock.nowUs();
+            int64_t midnight = nextNewYearUs(now, hours.utcOffsetMinutes);
+            clock.setTestOffsetUs(midnight - n * kUsPerSecond - now);
+            dryRunMidnightUs = midnight;
+            alwaysOn = false;
+            char t[12];
+            formatLocal(midnight - n * kUsPerSecond, t, sizeof t);
+            showLog("New Year: dry run from %s, %d s before midnight (Y; out "
+                    "of step until N)",
+                    t, n);
+            break;
+        }
         case 'N':
         case 'n':
             if (reel) {
                 stopReel("N");
             }
+            dryRunMidnightUs = 0;
             clock.setTestOffsetUs(0);
             alwaysOn = false;
             nightOverride = 0;

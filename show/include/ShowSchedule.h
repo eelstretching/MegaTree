@@ -266,6 +266,30 @@ constexpr int kHanukkahDay = 4;
 /// shamash), or 0 if it isn't Hanukkah
 int hanukkahNight(int64_t unixUs, int32_t utcOffsetMinutes);
 
+/// @brief New Year's Eve: the show stays on past its usual lights off, until
+/// this long after midnight, for the MegaTree's countdown and fireworks
+/// (NewYearScene.h). The other props play the loop as usual until then.
+constexpr int64_t kNewYearCelebrateSeconds = 15 * 60;
+
+/// @brief If a time is on New Year's Eve (local date 31 December) or New
+/// Year's Day, the moment the year turns (local midnight between the two), in
+/// microseconds since 1970 (UTC); 0 on any other day.
+int64_t newYearMidnightUs(int64_t unixUs, int32_t utcOffsetMinutes);
+
+/// @brief The next local midnight on 1 January after a time, in microseconds
+/// since 1970 (UTC). For the Y command's dry run.
+int64_t nextNewYearUs(int64_t unixUs, int32_t utcOffsetMinutes);
+
+/// @brief Lights on and lights off on New Year's Eve, given the midnight
+/// (newYearMidnightUs): lights on at the usual time on the 31st, lights off
+/// kNewYearCelebrateSeconds after midnight.
+int64_t newYearLightsOnUs(int64_t midnightUs, const ShowHours& hours);
+int64_t newYearLightsOffUs(int64_t midnightUs);
+
+/// @brief A fade level for a point that's us microseconds from the nearest
+/// cut to black: 0 there, up to 255 after kFadeUs.
+uint8_t fadeLevel(int64_t us);
+
 /// @brief Seconds since 1970 for a UTC date and time.
 int64_t toUnixSeconds(int year, int month, int day, int hour, int minute,
                       int second);

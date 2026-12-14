@@ -13,7 +13,8 @@
 // Over USB serial: S status, A run all the time (daytime testing), G n go to
 // scene n, N back to normal, T NTP now, M [n] menorah now (with n candles),
 // F Santa and his reindeer fly across now, C the Citgo sign now, H Santa's
-// face now, P [1|2] Snake or Tetris now.
+// face now, P [1|2] Snake or Tetris now, Y [n] New Year's Eve dry run (n
+// seconds before midnight).
 #include <stdio.h>
 
 #include <vector>
@@ -26,11 +27,13 @@
 #include "Icicles.h"
 #include "Marquees.h"
 #include "Menorah.h"
+#include "NewYearScene.h"
 #include "Pinwheel.h"
 #include "PointChase.h"
 #include "RingChase.h"
 #include "RotatingColumns.h"
 #include "RotatingRows.h"
+#include "Shockwave.h"
 #include "SantaFaceScene.h"
 #include "SantaFlight.h"
 #include "Sprinkle.h"
@@ -301,6 +304,19 @@ int main() {
     ArcadeScene arcade(&canvas, &snowTwinkles);
     tree.setArcade(&arcade);
 
+    //
+    // New Year's Eve: the show runs until a quarter past midnight, and the
+    // tree leaves the loop for a countdown, one pixel off the ground going
+    // dark a second from the top down (so it starts about 10:20 pm), then
+    // the last minute's pulsing twinkles and seconds, the last ten seconds
+    // zooming in, and at midnight a flash and fireworks, with the new year
+    // over them (show/include/NewYearScene.h). Y is a dry run: Y alone jumps
+    // to 11:59 pm on the 31st. On the heap: it's several KB (its street
+    // geometry table and the fireworks' sky), and main()'s animations already
+    // fill core 0's stack.
+    NewYearScene* newYear = new NewYearScene(&canvas, kTreeBottom);
+    tree.setNewYear(newYear);
+
 #if SHOW_TOPPER
     //
     // HolidayCoro's 24" 3 row star: rings of 20, 30 and 40 nodes, innermost
@@ -359,6 +375,12 @@ int main() {
     // hat.
     RingChase santaFaceStar(&topper, &xmasColors, 2, rwColors, 273);
     star.setSantaFace(&santaFaceStar);
+    // New Year's Eve: the calm glints through the countdown, then bursts of
+    // gold, white, red, green and blue racing out from the middle.
+    uint8_t burstColors[] = {4, 3, 0, 1, 2};
+    Shockwave fireworkStar(&topper, &xmasColors, 5, burstColors, 50, 10,
+                           210, 12);
+    star.setNewYear(&topperStarlight, &fireworkStar);
     tree.setTopper(&star);
 #endif
 

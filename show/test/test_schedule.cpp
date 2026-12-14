@@ -270,6 +270,41 @@ int main() {
         CHECK(!locatePlaylist(start - 1, start, list, 3, 0, &i).on);
     }
 
+    // New Year's Eve: on from the usual 4:30 pm until 12:15 am, with no
+    // fade at the usual 11 pm lights off; 1 Jan's evening is ordinary.
+    {
+        int64_t midnight = eastern(2027, 1, 1, 0, 0, 0);
+        CHECK(newYearMidnightUs(eastern(2026, 12, 31, 10, 0, 0), -300) ==
+              midnight);
+        CHECK(newYearMidnightUs(eastern(2027, 1, 1, 0, 5, 0), -300) ==
+              midnight);
+        CHECK(newYearMidnightUs(eastern(2026, 12, 30, 23, 0, 0), -300) == 0);
+        CHECK(newYearMidnightUs(eastern(2027, 1, 2, 0, 5, 0), -300) == 0);
+        CHECK(nextNewYearUs(eastern(2026, 12, 25, 12, 0, 0), -300) ==
+              midnight);
+        CHECK(newYearLightsOnUs(midnight, ShowHours()) ==
+              eastern(2026, 12, 31, 16, 30, 0));
+        CHECK(newYearLightsOffUs(midnight) == eastern(2027, 1, 1, 0, 15, 0));
+
+        CHECK(!locate(eastern(2026, 12, 31, 16, 29, 0)).on);
+        CHECK(locate(eastern(2026, 12, 31, 16, 45, 0)).on);
+        Position p = locate(eastern(2026, 12, 31, 23, 0, 0));
+        CHECK(p.on);
+        // Mid-scene at 11 pm on New Year's Eve: no lights-off fade.
+        CHECK(p.usIntoScene < kFadeUs || p.level == 255 ||
+              (int64_t)p.seconds * kUsPerSecond - p.usIntoScene < kFadeUs);
+        CHECK(locate(eastern(2026, 12, 31, 23, 59, 59)).on);
+        CHECK(locate(eastern(2027, 1, 1, 0, 0, 0)).on);
+        CHECK(locate(eastern(2027, 1, 1, 0, 14, 59)).on);
+        CHECK(locate(eastern(2027, 1, 1, 0, 14, 59, 900000)).level < 255);
+        CHECK(!locate(eastern(2027, 1, 1, 0, 15, 0)).on);
+        CHECK(!locate(eastern(2027, 1, 1, 12, 0, 0)).on);
+        CHECK(locate(eastern(2027, 1, 1, 18, 0, 0)).on);
+        CHECK(!locate(eastern(2027, 1, 1, 23, 30, 0)).on);
+        // An ordinary night still goes off at 11.
+        CHECK(!locate(eastern(2026, 12, 30, 23, 30, 0)).on);
+    }
+
     if (failures == 0) {
         printf("All schedule tests passed\n");
         return 0;
