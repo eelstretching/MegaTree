@@ -1,6 +1,6 @@
 //
 // The office tree: a desk-size tree to show off at work (the 2026 holiday
-// potluck). 24 straight columns of WS2812B strip (60 a meter) run from a
+// potluck). 23 straight columns of WS2812B strip (60 a meter) run from a
 // 13 11/16" wheel at the top to a 19 3/4" wheel at the bottom on a 4' 1"
 // pole, all the way round, on a processor board with three output boards.
 //
@@ -11,6 +11,9 @@
 // have the time. It's the show's firmware all the same (core 1, the self
 // heal, the log that survives a reboot), just with a playlist in place of
 // the schedule (ShowDirector::setPlaylist).
+//
+// Spread the 23 columns evenly round the wheels if you can; on wheels
+// drilled for 24, leave the empty hole at the back.
 //
 // The canvas is the MegaTree's way round: one row per column of strip, x up
 // it from the bottom, y the column, in the order they're wired (GP0 first).
@@ -55,9 +58,10 @@
 using namespace show;
 
 // How many columns of strip, and the first one's GPIO (the processor
-// board's outputs are GP0-31: three output boards are outputs 1-24).
+// board's outputs are GP0-31: three output boards are outputs 1-24). 23 is
+// all the strip there was (Steve 2026-12-14); the 24th hole stays empty.
 #ifndef OFFICE_STRANDS
-#define OFFICE_STRANDS 24
+#define OFFICE_STRANDS 23
 #endif
 #ifndef START_PIN
 #define START_PIN 0
@@ -95,12 +99,12 @@ using namespace show;
 #endif
 #define FPS 40
 
-// The tree's shape, for the pictures. The columns are 2.59" apart at the
-// bottom (19.75" round, 24 of them) and 1.79" at the top (13.69"), and the
+// The tree's shape, for the pictures. The columns are 2.7" apart at the
+// bottom (19.75" round, 23 of them) and 1.87" at the top (13.69"), and the
 // pixels 0.656" apart up the strip (60 a meter), so a gap between two
-// columns is about 3.9 pixels at the bottom. The columns would meet (if the
+// columns is about 4.1 pixels at the bottom. The columns would meet (if the
 // tree went on up as a cone) about 238 pixels up: it's nearly a cylinder.
-constexpr float kPxPerStrandAtBottom = 3.94f;
+constexpr float kPxPerStrandAtBottom = 3.14159f * 19.75f / OFFICE_STRANDS / 0.656f;
 constexpr float kApexPx = OFFICE_PX * 9.875f / (9.875f - 6.84f);
 
 //

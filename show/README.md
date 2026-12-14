@@ -145,7 +145,7 @@ serial does the same.
 
 ## The office tree (a showcase loop, no clock)
 
-`ShowOfficeTree` (ShowOfficeTree.cpp) is the desk-size office tree: 24 columns
+`ShowOfficeTree` (ShowOfficeTree.cpp) is the desk-size office tree: 23 columns
 of WS2812B strip, 73 pixels each, all the way round, on a processor board. It
 plays the show's scenes, sized for it, in an 7.5 minute loop of 30 to 60
 second scenes (`kOfficeShow`), from power on: no show hours, no WiFi, no
@@ -161,7 +161,7 @@ picotool load -f -x build-rtc/ShowOfficeTree.uf2
 Settings (`-D...`): `OFFICE_PX` (pixels per column, the longest strip),
 `OFFICE_TOP_FED=1` (pixel 1 at the top), `OFFICE_MIRROR=1` (greetings read
 backwards), `OFFICE_FRONT` (the column the games and Santa's face center on),
-`BRIGHTNESS` (24). Serial: `?` help, `S` status, `J` skip, `G n` hold scene
+`OFFICE_STRANDS` (23), `BRIGHTNESS` (24). Serial: `?` help, `S` status, `J` skip, `G n` hold scene
 n, `N` carry on, `B n` brightness, `F`/`H`/`P n`/`W` jump to Santa, his
 face, a game, a rainbow Leap, `O` strand colors, `X`/`U` try mirrored or
 upside down. Previews of its pictures: show/test/preview_office.cpp.

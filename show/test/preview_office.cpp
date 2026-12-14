@@ -24,10 +24,10 @@
 #include "TreeText.h"
 #include "TreeTetris.h"
 
-static const int STRANDS = 24;
+static const int STRANDS = 23;
 static const int PX = 73;
 static const int FRONT = STRANDS / 2;
-constexpr float kPxPerStrandAtBottom = 3.94f;
+constexpr float kPxPerStrandAtBottom = 3.14159f * 19.75f / STRANDS / 0.656f;
 constexpr float kApexPx = PX * 9.875f / (9.875f - 6.84f);
 
 static uint8_t px[STRANDS][PX][3];
