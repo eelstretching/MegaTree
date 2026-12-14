@@ -92,6 +92,46 @@ and pick up where they should after a reboot.
 To change the show, change `kScenes` (lengths have to add up to a whole
 number of loops a day) and what each program `set()`s for each scene.
 
+## New Year's Eve
+
+On 31 December the show runs from the usual 4:30 pm until 12:15 am
+(`kNewYearCelebrateSeconds` after midnight, in `ShowSchedule.h`). The arches
+and mini tree play the loop as usual all the way through. The MegaTree leaves
+the loop when its countdown starts and plays `NewYearScene`
+(`show/include/NewYearScene.h`) until lights off:
+
+- **The countdown** (from about 10:20 pm): warm twinkles, and one pixel goes
+  dark a second, from the top of the tree down, each height going out left to
+  right, so the lit part is the time left. It counts only the pixels off the
+  ground (`TreeBottoms.h`), so it takes 6,014 seconds with today's counts and
+  starts at 10:19:46 pm. The pixel going out glows warm white.
+- **The last minute**: the whole tree lights again, fast multicolor twinkles
+  pulsing with each second, and the seconds left big across the middle.
+- **The last ten seconds**: one big digit a second, zooming in.
+- **Midnight**: a white flash, then fireworks until lights off, with the new
+  year shimmering gold and white for the first minute. The star does slow
+  glints through the countdown and colored bursts from midnight.
+
+The digits and fireworks are laid out in street units (the same model as the
+Citgo sign and Santa's face), high on the tree, so they're the right shape
+from the street. It all goes by the show clock, so a reboot in the middle of
+it comes straight back to the right place.
+
+**Dry run**: `Y` moves the prop's clock to 60 seconds before midnight on the
+coming New Year's Eve (`Y n` for n seconds before; `Y 6100` sees the
+countdown start). `show/cmd.py newyear` does it on every prop at once, so
+they stay together; `show/cmd.py newyear 300 tree` the tree alone. It's out of
+step until `N`, and goes back to the real time by itself at the pretend
+12:15 am, so a forgotten dry run can't leave a prop a day out.
+
+The countdown draws on a computer too:
+
+```sh
+c++ -std=c++17 -O2 -Wall -Wextra -Ishow/include show/test/preview_newyear.cpp -o /tmp/preview_newyear
+/tmp/preview_newyear check       # the countdown order and that the digits fit
+/tmp/preview_newyear ascii 7.5   # the tree 7.5 s before midnight
+```
+
 ## The showcase reel (for filming)
 
 `show/reel.py` puts every prop on the showcase reel at once: every scene, short,
@@ -221,6 +261,7 @@ Over USB serial (`tio /dev/cu.usbmodem...`), one command per line:
 | `O` | (MegaTree, mini tree) Strand colors: every strand lit red, green, blue, red, ... from the left, so a strand carrying its neighbor's data shows as two of a color side by side. The first strand on each output board (1, 9, 17, 25) has a white band halfway up. The star counts as one more strand after the last (33 on the MegaTree, 8 on the mini tree) and lights too, show on or not. Prints which strand is which color. |
 | `O n` / `O off` | Strand n alone, white, the rest dark (`O 33` / `O 8` for the star alone). `O off` (or `N`) goes back to the show; either stops itself after 20 minutes. |
 | `V` | The showcase reel on this prop alone, from the next whole minute (`show/reel.py` does every prop at once). `N` stops it. |
+| `Y` / `Y n` | New Year's Eve dry run (any prop): the clock to 60 (or n) seconds before midnight on the coming New Year's Eve. Out of step until `N`; back to the real time by itself at the pretend 12:15 am. See "New Year's Eve" above. |
 | `F` | MegaTree only: Santa's sleigh and reindeer fly across the tree now, over Hearth. Out of step until `N`. In the show they fly over Hearth at 1:00, 3:00 and 5:00 (`SANTA_FIRST_S`, `SANTA_EVERY_S` in ShowTree.cpp). |
 
 ### The same commands over WiFi

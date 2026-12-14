@@ -71,9 +71,6 @@ add_subdirectory(${LPB_FIRMWARE_PATH}/drivers/ds3231 ${CMAKE_BINARY_DIR}/ds3231)
 # Leaping arches: the Arch and Archimation classes.
 add_subdirectory(arches)
 
-# The New Year's Eve countdown show.
-add_subdirectory(newyear)
-
 # The star tree topper: the Topper class and its animations.
 add_subdirectory(topper)
 
@@ -140,21 +137,6 @@ target_link_libraries(MiniTreeCheck
     pico_stdlib
 )
 pico_add_extra_outputs(MiniTreeCheck)
-
-# The New Year's Eve countdown, as its own firmware.
-add_executable(NewYear NewYear.cpp)
-pico_set_program_name(NewYear "NewYear")
-pico_set_program_version(NewYear "0.1")
-pico_enable_stdio_uart(NewYear 1)
-pico_enable_stdio_usb(NewYear 1)
-target_link_libraries(NewYear
-    NewYearShow
-    PicoLEDs
-    ds3231
-    hardware_i2c
-    pico_stdlib
-)
-pico_add_extra_outputs(NewYear)
 
 # A demo of the star topper animations on a single output.
 add_executable(StarTopper StarTopper.cpp)

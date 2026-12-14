@@ -5,15 +5,20 @@
 namespace show {
 
 void ShowTopper::start(SceneId scene, bool hanukkah, bool santaFace) {
+    TopperAnimation* a = scenes[scene];
+    if (hanukkah && hanukkahScene != nullptr) {
+        a = hanukkahScene;
+    } else if (santaFace && santaFaceScene != nullptr) {
+        a = santaFaceScene;
+    }
+    begin(a);
+}
+
+void ShowTopper::begin(TopperAnimation* a) {
     if (current != nullptr) {
         current->finish();
     }
-    current = scenes[scene];
-    if (hanukkah && hanukkahScene != nullptr) {
-        current = hanukkahScene;
-    } else if (santaFace && santaFaceScene != nullptr) {
-        current = santaFaceScene;
-    }
+    current = a;
     topper->clear();
     owedUs = 0;
     if (current != nullptr) {
@@ -21,7 +26,8 @@ void ShowTopper::start(SceneId scene, bool hanukkah, bool santaFace) {
     }
 }
 
-void ShowTopper::frame(ShowDirector& director, uint32_t usPerFrame) {
+void ShowTopper::frame(ShowDirector& director, uint32_t usPerFrame,
+                       int level) {
     if (!director.on() || current == nullptr) {
         topper->clear();
     } else {
@@ -41,7 +47,9 @@ void ShowTopper::frame(ShowDirector& director, uint32_t usPerFrame) {
             owedUs = 0;  // Too far behind; don't try to catch up.
         }
     }
-    topper->setBrightness(director.faded(brightness));
+    topper->setBrightness(
+        level < 0 ? director.faded(brightness)
+                  : (uint8_t)((uint32_t)brightness * (uint32_t)level / 255));
     topper->show();
 }
 
@@ -102,6 +110,45 @@ void ShowTreeAnimator::drawStrandTest(int mode) {
     }
 }
 
+bool ShowTreeAnimator::checkNewYear() {
+    bool ny = newYearScene != nullptr && director.newYear();
+    if (ny == inNewYear) {
+        if (ny && topper != nullptr) {
+            bool celebrating =
+                (int64_t)frameTime >= director.newYearMidnight();
+            if (celebrating != newYearCelebrating) {
+                newYearCelebrating = celebrating;
+                topper->startNewYear(celebrating);
+            }
+        }
+        return false;
+    }
+    inNewYear = ny;
+    if (current != nullptr) {
+        current->finish();
+        current = nullptr;
+    }
+    canvas->clear();
+    if (!ny) {
+        //
+        // Lights off, or N at the end of a dry run: back to the show.
+        return director.on();
+    }
+    //
+    // The countdown goes by the show clock alone (how long it is until
+    // midnight), so it's in the right place whenever it starts: on time, or
+    // after a reboot in the middle of it.
+    int64_t midnight = director.newYearMidnight();
+    newYearScene->setMidnight(midnight, director.newYearYear());
+    current = newYearScene;
+    startAnimation(current, frameTime);
+    newYearCelebrating = (int64_t)frameTime >= midnight;
+    if (topper != nullptr) {
+        topper->startNewYear(newYearCelebrating);
+    }
+    return false;
+}
+
 bool ShowTreeAnimator::step() {
     uint64_t now = clockUs();
     frameTime = now - now % usPerFrame;
@@ -109,7 +156,14 @@ bool ShowTreeAnimator::step() {
 
     frameWatch.start();
     stepWatch.start();
-    if (director.update(frameTime)) {
+    bool starts = director.update(frameTime);
+    if (checkNewYear()) {
+        starts = true;
+    }
+    if (starts && !inNewYear) {
+        //
+        // (While the New Year's countdown plays, the loop's scenes come and
+        // go underneath it unseen.)
         const Position& pos = director.position();
         if (current != nullptr) {
             current->finish();
@@ -220,12 +274,15 @@ bool ShowTreeAnimator::step() {
     }
     stepWatch.finish();
 
-    canvas->setBrightness(director.faded(brightness));
+    int level = inNewYear ? director.newYearLevel() : -1;
+    canvas->setBrightness(
+        level < 0 ? director.faded(brightness)
+                  : (uint8_t)((uint32_t)brightness * (uint32_t)level / 255));
     showWatch.start();
     canvas->show();
     showWatch.finish();
     if (topper != nullptr) {
-        topper->frame(director, usPerFrame);
+        topper->frame(director, usPerFrame, level);
     }
     frameWatch.finish();
     frameCount++;
