@@ -154,6 +154,10 @@ class ShowDirector {
     int64_t pinnedAtUs = 0;
     // The brightness B set, or 0 for the prop's own.
     uint8_t userBrightness = 0;
+    // The brightness the prop asked for last (faded()'s), for + and -.
+    uint8_t ownBrightness = 32;
+    /// @brief + and - (playlist only): a step brighter or dimmer.
+    void nudgeBrightness(bool up);
     bool (*extraCommand)(const char* cmd) = nullptr;
     const char* extraHelp = nullptr;
 
@@ -203,6 +207,7 @@ class ShowDirector {
 
     /// @brief A brightness scaled by the current fade level.
     uint8_t faded(uint8_t brightness) {
+        ownBrightness = brightness;
         if (userBrightness > 0) {
             brightness = userBrightness;
         }

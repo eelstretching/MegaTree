@@ -835,8 +835,9 @@ void ShowDirector::printPlaylistStatus() {
         printDuration((int64_t)pos.seconds * kUsPerSecond);
         printf(" (%d of %d)", playIndex + 1, playlistLen);
     }
-    printf(" | brightness %d%s | up %llu:%02llu:%02llu", 
-           userBrightness, userBrightness ? " (B)" : "",
+    printf(" | brightness %d%s | up %llu:%02llu:%02llu",
+           userBrightness ? userBrightness : ownBrightness,
+           userBrightness ? " (set with B or +/-)" : "",
            (unsigned long long)(up / 3600), (unsigned long long)(up / 60 % 60),
            (unsigned long long)(up % 60));
     if (leapRainbow) {
@@ -856,6 +857,7 @@ void ShowDirector::printPlaylistHelp() {
     printf("  N    back to the list: carry on round from the next scene\n");
     printf("  B n  brightness n (1-255) until a reboot; B alone: back to the\n"
            "       firmware's own\n");
+    printf("  + -  a step brighter or dimmer, straight away (no Enter)\n");
     if (hasSanta) {
         printf("  F    Santa and his reindeer fly across now, in %s\n",
                kScenes[santaScene].name);
@@ -1036,6 +1038,18 @@ void ShowDirector::playlistCommand(const char* cmd) {
     }
 }
 
+void ShowDirector::nudgeBrightness(bool up) {
+    int b = userBrightness > 0 ? userBrightness : ownBrightness;
+    //
+    // Steps of about a fifth, at least 1, so they feel even from dim to
+    // bright.
+    int step = b / 5 > 1 ? b / 5 : 1;
+    b = up ? b + step : b - step;
+    b = b < 1 ? 1 : (b > 255 ? 255 : b);
+    userBrightness = (uint8_t)b;
+    printf("Brightness %d of 255 (+/-, until a reboot)\n", b);
+}
+
 void ShowDirector::poll() {
     //
     // A command over WiFi (show/cmd.py), at most one a frame.
@@ -1048,6 +1062,13 @@ void ShowDirector::poll() {
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT || c < 0) {
             return;
+        }
+        if (playlist != nullptr && lineLen == 0 && (c == '+' || c == '=' ||
+                                                     c == '-' || c == '_')) {
+            //
+            // + and - work at once, no Enter (= and _ too, unshifted).
+            nudgeBrightness(c == '+' || c == '=');
+            continue;
         }
         if (c == '\r' || c == '\n') {
             line[lineLen] = 0;

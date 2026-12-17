@@ -31,9 +31,11 @@
 #include "Canvas.h"
 #include "ClassicLights.h"
 #include "ConeGrid.h"
+#include "Fireworks2D.h"
 #include "FreshColors.h"
 #include "Icicles.h"
 #include "LeapColors.h"
+#include "NewYearScene.h"
 #include "Marquees.h"
 #include "RotatingColumns.h"
 #include "RotatingRows.h"
@@ -127,7 +129,7 @@ constexpr float kApexPx = OFFICE_PX * 9.875f / (9.875f - 6.84f);
 // (REEL_ALT picks the second Swirl and the columns alone; REEL_RAINBOW
 // makes Leap's colors a rainbow). Candy cane's alternate is stripes of two
 // colors turning round the tree (PairRows), twice a loop since Steve loves
-// them.
+// them. Classic's alternate is fireworks (OfficeFireworks), twice a loop.
 static const ReelScene kOfficeShow[] = {
     {HEARTH, 45, 0},
     {CLASSIC, 30, 0},
@@ -136,6 +138,7 @@ static const ReelScene kOfficeShow[] = {
     {ICICLES, 40, 0},
     {LEAP, 30, REEL_RAINBOW},
     {GREETINGS, 60, 0},
+    {CLASSIC, 35, REEL_ALT},
     {SWIRL, 40, REEL_ALT},
     {LEAP2, 40, 0},
     {CANDY_CANE, 40, REEL_ALT},
@@ -144,6 +147,7 @@ static const ReelScene kOfficeShow[] = {
     {CANDY_CANE, 45, REEL_TETRIS},
     {LEAP, 30, 0},
     {CANDY_CANE, 40, REEL_ALT},
+    {CLASSIC, 35, REEL_ALT},
 };
 constexpr int kOfficeShowLen = sizeof(kOfficeShow) / sizeof(kOfficeShow[0]);
 
@@ -265,6 +269,64 @@ class PairRows : public Animation {
     void finish() override { rows.finish(); }
 };
 
+/// @brief Fireworks (PicoLEDs' Fireworks2D, as at the MegaTree's New Year)
+/// bursting round the tree: drawn on a sky in RAM, a column of it per
+/// column of strip and kSkyRows rows about as tall as the columns are apart,
+/// so bursts come out round, then stretched up the strips.
+class OfficeFireworks : public Animation {
+    static constexpr int kSkyRows = 28;
+    static constexpr int kFps = 30;
+    show::MemoryCanvas sky;
+    Fireworks2D fireworks;
+    uint32_t owedUs = 0;
+
+   public:
+    explicit OfficeFireworks(Canvas* canvas)
+        : Animation(canvas, nullptr),
+          sky(OFFICE_STRANDS, kSkyRows),
+          // A shell about every 1.3 s, a few in the air at once.
+          fireworks(&sky, 40, 4, 400) {}
+
+    int getFPS() override { return 0; }
+    void init() override {
+        sky.fill(RGB::Black);
+        fireworks.init();
+        owedUs = 0;
+    }
+    bool step() override {
+        aw.start();
+        uint32_t period = 1000000 / kFps;
+        owedUs += getFrameUs();
+        for (int n = 0; owedUs >= period && n < 4; n++) {
+            owedUs -= period;
+            fireworks.step();
+        }
+        if (owedUs >= period) {
+            owedUs = 0;
+        }
+        //
+        // Each pixel up a strip takes the sky at its height, blended between
+        // the rows either side; the zip-tied bottom stays dark.
+        for (int x = 0; x < OFFICE_PX; x++) {
+            float u = (float)(x - OFFICE_BOTTOM) * (kSkyRows - 1) /
+                      (float)(OFFICE_PX - 1 - OFFICE_BOTTOM);
+            if (u < 0) {
+                for (int s = 0; s < OFFICE_STRANDS; s++) {
+                    canvas->set(x, s, RGB::Black);
+                }
+                continue;
+            }
+            int row = (int)u;
+            uint8_t f = (uint8_t)((u - (float)row) * 255);
+            for (int s = 0; s < OFFICE_STRANDS; s++) {
+                canvas->set(x, s, sky.get(s, row).lerp8(sky.get(s, row + 1), f));
+            }
+        }
+        aw.finish();
+        return true;
+    }
+};
+
 /// @brief A flat grid of cells one column wide, centered on the front, for
 /// the games: rows as tall as fit the strip.
 static arcade::ConeGrid::Shape gameGrid(int cols, int rows, float rowPx,
@@ -361,6 +423,8 @@ int main() {
     ClassicLights classic(&canvas, ClassicLights::Multicolor,
                           ClassicMode::SLO_GLO);
     tree.set(CLASSIC, &classic);
+    OfficeFireworks fireworks(&canvas);
+    tree.setAlternate(CLASSIC, &fireworks, "Fireworks");
 
     //
     // Swirl: six bands all round (two of each color in view at once),
@@ -405,6 +469,10 @@ int main() {
     Spiral spiralDown(&canvas, leapColors.solid(8, 1), 0,
                       canvas.getHeight() - 1, 8, leapSlots, 8, OFFICE_STRANDS);
     spiralDown.setDirection(Direction::DOWN);
+    //
+    // 20% slower than the MegaTree's 50 steps a second (Steve 2026-12-16).
+    spiralUp.setFPS(40);
+    spiralDown.setFPS(40);
     MultiAnimation spirals(&canvas, nullptr);
     spirals.add(&spiralUp);
     spirals.add(&spiralDown);
