@@ -186,7 +186,7 @@ serial does the same.
 ## The office tree (a showcase loop, no clock)
 
 `ShowOfficeTree` (ShowOfficeTree.cpp) is the desk-size office tree: 23 columns
-of WS2812B strip, 100 pixels each, all the way round, on a processor board. It
+of WS2812B strip, 92 pixels each showing (100, the last 8 folded over the top), all the way round, on a processor board. It
 plays the show's scenes, sized for it, in an 7.5 minute loop of 30 to 60
 second scenes (`kOfficeShow`), from power on: no show hours, no WiFi, no
 DS3231 time needed (`ShowDirector::setPlaylist`). Build it rtc-only so it
