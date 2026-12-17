@@ -89,6 +89,17 @@ using namespace show;
 #endif
 // It's indoors, at a desk, people a few feet away, on a 5 V supply: the
 // MegaTree's 32 is plenty. B n changes it until a reboot.
+// Where each column's strip starts to show, counted from its first pixel:
+// the bottom 2 pixels of every strip are under the zip ties that strap it
+// down (Steve 2026-12-16). Icicles land just above them, like the MegaTree's
+// kTreeBottom (show/include/TreeBottoms.h). -DOFFICE_BOTTOM=n sets every
+// column; the table it fills (kOfficeBottom, in main()) is one a column, so
+// a column can differ. The games, Santa's face and the greetings already
+// sit well above it.
+#ifndef OFFICE_BOTTOM
+#define OFFICE_BOTTOM 2
+#endif
+
 #ifndef BRIGHTNESS
 #define BRIGHTNESS 24
 #endif
@@ -357,8 +368,16 @@ int main() {
     SweepingBands swirl(&canvas, &swirlColors, swirlShape);
     tree.set(SWIRL, &swirl);
 
+    //
+    // Icicles: each drop lands on the first pixel above the zip ties and
+    // splashes out a few columns either side.
+    static uint16_t kOfficeBottom[OFFICE_STRANDS];
+    for (int i = 0; i < OFFICE_STRANDS; i++) {
+        kOfficeBottom[i] = OFFICE_BOTTOM;
+    }
     ArrayColorMap icicleMap(8);
     Icicles icicles(&canvas, &icicleMap, 8, 8, RGB(255, 255, 255));
+    icicles.setBottoms(kOfficeBottom, OFFICE_STRANDS);
     tree.set(ICICLES, &icicles);
 
     //
