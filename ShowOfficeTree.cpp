@@ -125,7 +125,9 @@ constexpr float kApexPx = OFFICE_PX * 9.875f / (9.875f - 6.84f);
 // columns are too far apart for it to read (Steve 2026-12-16). In its place
 // red and green Swirl, a rainbow Leap and rainbow rotating columns
 // (REEL_ALT picks the second Swirl and the columns alone; REEL_RAINBOW
-// makes Leap's colors a rainbow).
+// makes Leap's colors a rainbow). Candy cane's alternate is stripes of two
+// colors turning round the tree (PairRows), twice a loop since Steve loves
+// them.
 static const ReelScene kOfficeShow[] = {
     {HEARTH, 45, 0},
     {CLASSIC, 30, 0},
@@ -136,10 +138,12 @@ static const ReelScene kOfficeShow[] = {
     {GREETINGS, 60, 0},
     {SWIRL, 40, REEL_ALT},
     {LEAP2, 40, 0},
+    {CANDY_CANE, 40, REEL_ALT},
     {CANDY_CANE, 30, 0},
     {LEAP2, 30, REEL_ALT | REEL_RAINBOW},
     {CANDY_CANE, 45, REEL_TETRIS},
     {LEAP, 30, 0},
+    {CANDY_CANE, 40, REEL_ALT},
 };
 constexpr int kOfficeShowLen = sizeof(kOfficeShow) / sizeof(kOfficeShow[0]);
 
@@ -214,6 +218,52 @@ static bool officeCommand(const char* cmd) {
             return false;
     }
 }
+
+/// @brief Stripes of two colors turning round the tree (RotatingRows), the
+/// pair picked at random each time the scene starts: red and white, red and
+/// green, blue and white, or green and gold (Steve 2026-12-16).
+class PairRows : public Animation {
+    ArrayColorMap pair;
+    uint8_t slots[2] = {0, 1};
+    RotatingRows rows;
+
+   public:
+    PairRows(Canvas* canvas, uint8_t rowWidth, int fps)
+        : Animation(canvas, nullptr, 0),
+          pair({RGB::Red, RGB::White}),
+          rows(canvas, &pair, 2, slots, rowWidth) {
+        rows.setFPS(fps);
+    }
+
+    int getFPS() override { return rows.getFPS(); }
+    void startClock(uint64_t now) override {
+        Animation::startClock(now);
+        rows.startClock(now);
+    }
+    void init() override {
+        static const RGB kPairs[][2] = {
+            {RGB::Red, RGB::White},
+            {RGB::Red, RGB::Green},
+            {RGB(0, 60, 255), RGB::White},
+            {RGB::Green, RGB(213, 181, 52)},
+        };
+        constexpr uint32_t kN = sizeof(kPairs) / sizeof(kPairs[0]);
+        uint32_t h = (uint32_t)(startUs / 1000000) * 2654435761u;
+        h ^= h >> 15;
+        h *= 0x2c1b3c6du;
+        h ^= h >> 12;
+        const RGB* p = kPairs[h % kN];
+        pair.setColor(0, p[0]);
+        pair.setColor(1, p[1]);
+        rows.init();
+    }
+    void setFrameTime(uint64_t now) override {
+        Animation::setFrameTime(now);
+        rows.setFrameTime(now);
+    }
+    bool step() override { return rows.step(); }
+    void finish() override { rows.finish(); }
+};
 
 /// @brief A flat grid of cells one column wide, centered on the front, for
 /// the games: rows as tall as fit the strip.
@@ -386,6 +436,11 @@ int main() {
                        canvas.getHeight());
     candyCane.setFPS(15);
     tree.set(CANDY_CANE, &candyCane);
+    //
+    // Rotating rows: stripes two columns wide turning round the tree, in a
+    // pair of colors picked each time.
+    PairRows pairRows(&canvas, 2, 8);
+    tree.setAlternate(CANDY_CANE, &pairRows, "Rotating rows");
 
     //
     // Greetings round the tree, a column of a letter per column of strip,
