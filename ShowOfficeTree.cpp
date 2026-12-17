@@ -66,11 +66,13 @@ using namespace show;
 #ifndef START_PIN
 #define START_PIN 0
 #endif
-// Pixels in each column: 100 (a "5 m" roll of 299 made three, one patched
-// to 100 with a spare pixel). A shorter strip just leaves its last pixels
-// unused. -DOFFICE_PX=75, say.
+// Pixels in each column that show, from the bottom wheel to the top one:
+// 92. The strips are 100 (a roll of 299 made three, one patched to 100),
+// but their last 8 fold over the top wheel (Steve 2026-12-16), so they're
+// left dark and the scenes, Icicles above all, fit the 92 that show.
+// -DOFFICE_PX=90, say.
 #ifndef OFFICE_PX
-#define OFFICE_PX 100
+#define OFFICE_PX 92
 #endif
 // 1 if the strips are fed from the top wheel (pixel 1 at the top), 0 if from
 // the bottom. U tries the other way without a rebuild.
