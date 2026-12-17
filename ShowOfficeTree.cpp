@@ -508,7 +508,8 @@ int main() {
     //
     // Rotating rows: stripes two columns wide turning round the tree, in a
     // pair of colors picked each time.
-    PairRows pairRows(&canvas, 2, 8);
+    // 6 steps a second: 8 was a bit fast (Steve 2026-12-17).
+    PairRows pairRows(&canvas, 2, 6);
     tree.setAlternate(CANDY_CANE, &pairRows, "Rotating rows");
 
     //
