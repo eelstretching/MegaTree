@@ -130,6 +130,8 @@ constexpr float kApexPx = OFFICE_PX * 9.875f / (9.875f - 6.84f);
 // makes Leap's colors a rainbow). Candy cane's alternate is stripes of two
 // colors turning round the tree (PairRows), twice a loop since Steve loves
 // them. Classic's alternate is fireworks (OfficeFireworks), twice a loop.
+// No Greetings: the letters don't read at the office tree's size (Steve
+// 2026-12-17).
 static const ReelScene kOfficeShow[] = {
     {HEARTH, 45, 0},
     {CLASSIC, 30, 0},
@@ -137,7 +139,6 @@ static const ReelScene kOfficeShow[] = {
     {CANDY_CANE, 45, REEL_SNAKE},
     {ICICLES, 40, 0},
     {LEAP, 30, REEL_RAINBOW},
-    {GREETINGS, 60, 0},
     {CLASSIC, 35, REEL_ALT},
     {SWIRL, 40, REEL_ALT},
     {LEAP2, 40, 0},
