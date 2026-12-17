@@ -160,6 +160,12 @@ enum ReelFlag : uint8_t {
     REEL_SNAKE = 8,
     /// @brief Tetris playing itself in place of the scene (Candy cane).
     REEL_TETRIS = 16,
+    /// @brief The Leap scenes in rainbow colors (as W does). Only in a
+    /// playlist.
+    REEL_RAINBOW = 32,
+    /// @brief The prop's alternate animation for the scene, in place of its
+    /// usual one (ShowTreeAnimator::setAlternate). Only in a playlist.
+    REEL_ALT = 64,
 };
 
 struct ReelScene {

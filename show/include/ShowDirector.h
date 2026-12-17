@@ -145,6 +145,7 @@ class ShowDirector {
     // own timer, which entry is playing, and the entry held by G (-1 for
     // none) since when.
     const ReelScene* playlist = nullptr;
+    const char* altNames[NUM_SCENES] = {};
     int playlistLen = 0;
     int64_t playBaseUs = 0;
     int64_t playStartUs = 0;
@@ -226,7 +227,11 @@ class ShowDirector {
 
     /// @brief A name for a playlist entry: its scene's, or what its flags put
     /// in its place.
-    static const char* entryName(const ReelScene& e);
+    const char* entryName(const ReelScene& e) const;
+
+    /// @brief A name for a playlist entry flagged REEL_ALT (the prop's
+    /// alternate animation for that scene), for the help and status.
+    void setAltName(SceneId scene, const char* name) { altNames[scene] = name; }
 
     /// @brief Adds commands of the prop's own: any command the director
     /// doesn't know goes to it first.
@@ -245,7 +250,10 @@ class ShowDirector {
 
     /// @brief Whether W asked for the Leap scenes in rainbow colors (until
     /// N).
-    bool rainbowLeap() const { return leapRainbow; }
+    bool rainbowLeap() const {
+        return leapRainbow ||
+               (playlist != nullptr && (pos.reelFlags & REEL_RAINBOW));
+    }
 
     /// @brief Says this prop draws the ruler, which turns on the R command.
     void enableRuler() { hasRuler = true; }
