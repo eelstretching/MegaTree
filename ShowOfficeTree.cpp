@@ -19,8 +19,7 @@
 // it from the bottom, y the column, in the order they're wired (GP0 first).
 //
 // Over USB serial (? lists them): S status, J skip to the next scene, G n
-// hold scene n, N carry on, B n brightness, F Santa flies now, H Santa's
-// face, P 1 / P 2 Snake or Tetris, W rainbow Leap, O strand colors, X and U
+// hold scene n, N carry on, B n brightness, F Santa flies now, P 1 / P 2 Snake or Tetris, W rainbow Leap, O strand colors, X and U
 // to try the tree mirrored or upside down.
 #include <stdio.h>
 
@@ -38,7 +37,6 @@
 #include "Marquees.h"
 #include "RotatingColumns.h"
 #include "RotatingRows.h"
-#include "SantaFace.h"
 #include "SantaFlight.h"
 #include "ShowDirector.h"
 #include "ShowTime.h"
@@ -84,8 +82,7 @@ using namespace show;
 #ifndef OFFICE_MIRROR
 #define OFFICE_MIRROR 0
 #endif
-// The column at the front, from 0 (strip 1): the games and Santa's face are
-// centered on it (and his face on the column opposite too).
+// The column at the front, from 0 (strip 1): the games are centered on it.
 #ifndef OFFICE_FRONT
 #define OFFICE_FRONT (OFFICE_STRANDS / 2)
 #endif
@@ -96,7 +93,7 @@ using namespace show;
 // down (Steve 2026-12-16). Icicles land just above them, like the MegaTree's
 // kTreeBottom (show/include/TreeBottoms.h). -DOFFICE_BOTTOM=n sets every
 // column; the table it fills (kOfficeBottom, in main()) is one a column, so
-// a column can differ. The games, Santa's face and the greetings already
+// a column can differ. The games and the greetings already
 // sit well above it.
 #ifndef OFFICE_BOTTOM
 #define OFFICE_BOTTOM 2
@@ -124,19 +121,25 @@ constexpr float kApexPx = OFFICE_PX * 9.875f / (9.875f - 6.84f);
 //
 // The showcase loop: every scene, short, round and round (Steve wanted it
 // to change more often than the lawn show's 2 to 6 minutes for a lunch
-// time demo). Santa flies over Hearth 6 seconds in.
+// time demo). Santa flies over Hearth 6 seconds in. No Santa's face: the
+// columns are too far apart for it to read (Steve 2026-12-16). In its place
+// red and green Swirl, a rainbow Leap and rainbow rotating columns
+// (REEL_ALT picks the second Swirl and the columns alone; REEL_RAINBOW
+// makes Leap's colors a rainbow).
 static const ReelScene kOfficeShow[] = {
     {HEARTH, 45, 0},
     {CLASSIC, 30, 0},
     {SWIRL, 45, 0},
     {CANDY_CANE, 45, REEL_SNAKE},
     {ICICLES, 40, 0},
-    {LEAP, 30, 0},
+    {LEAP, 30, REEL_RAINBOW},
     {GREETINGS, 60, 0},
+    {SWIRL, 40, REEL_ALT},
     {LEAP2, 40, 0},
     {CANDY_CANE, 30, 0},
+    {LEAP2, 30, REEL_ALT | REEL_RAINBOW},
     {CANDY_CANE, 45, REEL_TETRIS},
-    {CITGO, 40, REEL_SANTA_FACE},
+    {LEAP, 30, 0},
 };
 constexpr int kOfficeShowLen = sizeof(kOfficeShow) / sizeof(kOfficeShow[0]);
 
@@ -212,57 +215,6 @@ static bool officeCommand(const char* cmd) {
     }
 }
 
-/// @brief Santa's face, front and back (the tree's seen from all round),
-/// over a snowy night. The MegaTree's face (SantaFace.h), shrunk to about 11
-/// columns by 58 pixels.
-class OfficeSantaFace : public Animation {
-    Animation* background;
-    static santaface::Face<OFFICE_STRANDS, OFFICE_PX> face;
-
-   public:
-    OfficeSantaFace(Canvas* canvas, Animation* background)
-        : Animation(canvas, nullptr, 0), background(background) {}
-
-    static santaface::Shape shape() {
-        santaface::Shape s;
-        s.strands = OFFICE_STRANDS;
-        s.height = (int)kApexPx;
-        s.pxPerUnitAtBottom = kPxPerStrandAtBottom;
-        s.mid = OFFICE_FRONT + 0.5f;
-        // About 11 columns wide and 58 pixels tall, in the middle.
-        s.unitsPerStrand = 2.4f;
-        s.chinPx = (OFFICE_PX - 58) / 2;
-        return s;
-    }
-
-    int getFPS() override { return 0; }
-    void init() override { background->init(); }
-    void startClock(uint64_t now) override {
-        Animation::startClock(now);
-        background->startClock(now);
-    }
-    void setFrameTime(uint64_t now) override {
-        Animation::setFrameTime(now);
-        background->setFrameTime(now);
-    }
-    bool step() override {
-        aw.start();
-        background->step();
-        Canvas* c = canvas;
-        face.draw((int64_t)elapsedUs(), [c](int x, int y, santaface::Color col) {
-            RGB rgb(col.r, col.g, col.b);
-            c->set(x, y, rgb);
-            c->set(x, (y + OFFICE_STRANDS / 2) % OFFICE_STRANDS, rgb);
-        });
-        aw.finish();
-        return true;
-    }
-    void finish() override { background->finish(); }
-};
-
-santaface::Face<OFFICE_STRANDS, OFFICE_PX> OfficeSantaFace::face(
-    OfficeSantaFace::shape());
-
 /// @brief A flat grid of cells one column wide, centered on the front, for
 /// the games: rows as tall as fit the strip.
 static arcade::ConeGrid::Shape gameGrid(int cols, int rows, float rowPx,
@@ -290,7 +242,7 @@ static const arcade::ConeGrid tetrisGrid(gameGrid(
     (float)((OFFICE_PX - 6) / arcade::TreeTetris::kDepth), 3));
 
 static_assert(OFFICE_PX >= 70 && OFFICE_PX <= 255,
-              "Santa's face needs about 64 pixels up the strip");
+              "The games need about 70 pixels up the strip");
 static_assert(OFFICE_STRANDS >= 18,
               "Snake needs 16 columns and Tetris 12 (with its walls)");
 
@@ -369,6 +321,15 @@ int main() {
     swirlShape.secondsPerBand = 1.25f;
     SweepingBands swirl(&canvas, &swirlColors, swirlShape);
     tree.set(SWIRL, &swirl);
+    //
+    // And a second Swirl, red and green all the way, turning the other way.
+    BandColors redGreen(kSwirlSecondsPerSet, kSwirlBlendSeconds,
+                        kSwirlSoftness, kSwirlSeam);
+    redGreen.add({RGB::Red, RGB::Green});
+    SweepingBands::Shape redGreenShape = swirlShape;
+    redGreenShape.secondsPerBand = -1.25f;
+    SweepingBands redGreenSwirl(&canvas, &redGreen, redGreenShape);
+    tree.setAlternate(SWIRL, &redGreenSwirl, "Red/green swirl");
 
     //
     // Icicles: each drop lands on the first pixel above the zip ties and
@@ -412,6 +373,11 @@ int main() {
     TakeTurns leap2Turns(&canvas, &leap2Rows, &leap2Bands, 20);
     FreshColors leap2(&canvas, &leapColors, &leap2Turns);
     tree.set(LEAP2, &leap2);
+    //
+    // Rainbow rotating columns: Leap2's bands running up the tree alone, in
+    // the rainbow (the entry is flagged REEL_RAINBOW).
+    FreshColors rainbowColumns(&canvas, &leapColors, &leap2Bands);
+    tree.setAlternate(LEAP2, &rainbowColumns, "Rainbow columns");
 
     //
     // Candy cane: red and white stripes 8 pixels deep, climbing 2 pixels a
@@ -435,7 +401,7 @@ int main() {
 
     //
     // A snowy night of white, ice blue and warm white twinkles on dark blue,
-    // behind Santa's face and the games.
+    // behind the games.
     ArrayColorMap snowColors({
         RGB(255, 255, 255),
         RGB(150, 190, 255),
@@ -444,8 +410,6 @@ int main() {
     TwinkleFox snowTwinkles(&canvas, 3, 4);
     snowTwinkles.addPalette(&snowColors);
     snowTwinkles.setBackground(RGB(0, 8, 45));
-    OfficeSantaFace santaFace(&canvas, &snowTwinkles);
-    tree.setSantaFace(&santaFace);
 
     ArcadeScene arcade(&canvas, &snowTwinkles, &snakeGrid, &tetrisGrid);
     tree.setArcade(&arcade);

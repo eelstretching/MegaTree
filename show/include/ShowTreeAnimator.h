@@ -88,6 +88,7 @@ class ShowTreeAnimator : public Animator {
     ShowDirector& director;
     uint8_t brightness;
     Animation* scenes[NUM_SCENES] = {};
+    Animation* alternates[NUM_SCENES] = {};
     Animation* current = nullptr;
     ShowTopper* topper = nullptr;
     Menorah* menorah = nullptr;
@@ -139,6 +140,14 @@ class ShowTreeAnimator : public Animator {
     /// @brief Says what the tree shows in a scene. Leave a scene unset to
     /// keep the tree dark in it.
     void set(SceneId scene, Animation* a) { scenes[scene] = a; }
+
+    /// @brief A second animation for a scene, played by playlist entries
+    /// flagged REEL_ALT (the office tree's red and green Swirl, say).
+    /// @param name what the director calls it in the help and status
+    void setAlternate(SceneId scene, Animation* a, const char* name) {
+        alternates[scene] = a;
+        director.setAltName(scene, name);
+    }
 
     void setTopper(ShowTopper* t) {
         topper = t;

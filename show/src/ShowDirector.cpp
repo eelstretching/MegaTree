@@ -756,7 +756,16 @@ void ShowDirector::setPlaylist(const ReelScene* list, int n, uint32_t seed) {
     pinned = -1;
 }
 
-const char* ShowDirector::entryName(const ReelScene& e) {
+const char* ShowDirector::entryName(const ReelScene& e) const {
+    if ((e.flags & REEL_ALT) && altNames[e.id] != nullptr) {
+        return altNames[e.id];
+    }
+    if ((e.flags & REEL_RAINBOW) && e.id == LEAP) {
+        return "Rainbow Leap";
+    }
+    if ((e.flags & REEL_RAINBOW) && e.id == LEAP2) {
+        return "Rainbow Leap2";
+    }
     if (e.flags & REEL_SNAKE) {
         return "Snake";
     }
@@ -784,7 +793,7 @@ int ShowDirector::findEntry(SceneId id, uint8_t flags) const {
         }
         if (e.id == id) {
             if ((e.flags & (REEL_SNAKE | REEL_TETRIS | REEL_SANTA_FACE |
-                            REEL_MENORAH)) == 0) {
+                            REEL_MENORAH | REEL_ALT | REEL_RAINBOW)) == 0) {
                 return i;
             }
             if (any < 0) {

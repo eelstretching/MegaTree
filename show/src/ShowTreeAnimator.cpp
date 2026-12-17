@@ -169,6 +169,9 @@ bool ShowTreeAnimator::step() {
             current->finish();
         }
         current = scenes[pos.scene];
+        if ((pos.reelFlags & REEL_ALT) && alternates[pos.scene] != nullptr) {
+            current = alternates[pos.scene];
+        }
         //
         // In the show, Hanukkah's nights have the menorah in Greetings'
         // place. The reel has both, one after the other: the greetings,
