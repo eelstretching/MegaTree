@@ -469,6 +469,10 @@ int main() {
     Spiral spiralDown(&canvas, leapColors.solid(8, 1), 0,
                       canvas.getHeight() - 1, 8, leapSlots, 8, OFFICE_STRANDS);
     spiralDown.setDirection(Direction::DOWN);
+    //
+    // 20% slower than the MegaTree's 50 steps a second (Steve 2026-12-16).
+    spiralUp.setFPS(40);
+    spiralDown.setFPS(40);
     MultiAnimation spirals(&canvas, nullptr);
     spirals.add(&spiralUp);
     spirals.add(&spiralDown);
