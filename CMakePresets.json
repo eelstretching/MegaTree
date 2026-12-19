@@ -9,9 +9,18 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-pb",
       "cacheVariables": { "PICO_BOARD": "led_processor_board" }
+    },
+    {
+      "name": "budget-board",
+      "displayName": "LED budget board",
+      "description": "Pico 2 W on the LED budget board, builds into build-bb/. Needs led-budget-board checked out next to MegaTree.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-bb",
+      "cacheVariables": { "PICO_BOARD": "led_budget_board" }
     }
   ],
   "buildPresets": [
-    { "name": "processor-board", "displayName": "LED processor board", "configurePreset": "processor-board" }
+    { "name": "processor-board", "displayName": "LED processor board", "configurePreset": "processor-board" },
+    { "name": "budget-board", "displayName": "LED budget board", "configurePreset": "budget-board" }
   ]
 }

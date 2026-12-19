@@ -30,7 +30,11 @@ endif()
 # Pico 2 W (-DPICO_BOARD=pico2_w).
 set(LPB_FIRMWARE_PATH ${CMAKE_CURRENT_LIST_DIR}/../led-processor-board/firmware
     CACHE PATH "Path to the led-processor-board firmware directory")
-set(PICO_BOARD_HEADER_DIRS ${LPB_FIRMWARE_PATH}/boards)
+# The budget board (a Pico 2 W carrier, -DPICO_BOARD=led_budget_board or the
+# budget-board preset) keeps its board header in its own repo too.
+set(LBB_FIRMWARE_PATH ${CMAKE_CURRENT_LIST_DIR}/../led-budget-board/firmware
+    CACHE PATH "Path to the led-budget-board firmware directory")
+set(PICO_BOARD_HEADER_DIRS ${LPB_FIRMWARE_PATH}/boards ${LBB_FIRMWARE_PATH}/boards)
 set(PICO_BOARD led_processor_board CACHE STRING "Board type")
 
 # Pull in Raspberry Pi Pico SDK (must be before project)
@@ -181,6 +185,21 @@ if(PICO_CYW43_SUPPORTED)
         show_ota(ShowOfficeTree officetree)
         pico_add_extra_outputs(ShowOfficeTree)
     endif()
+
+    # The indoor tree: a real tree in the living room, 3 strands of 400 on
+    # the budget board, old-fashioned bulb looks, commands over WiFi.
+    add_executable(ShowIndoorTree ShowIndoorTree.cpp)
+    pico_set_program_name(ShowIndoorTree "ShowIndoorTree")
+    pico_set_program_version(ShowIndoorTree "0.1")
+    pico_enable_stdio_uart(ShowIndoorTree 1)
+    pico_enable_stdio_usb(ShowIndoorTree 1)
+    target_compile_options(ShowIndoorTree PRIVATE -Wall -Wextra)
+    target_link_libraries(ShowIndoorTree Show PicoLEDs pico_stdlib)
+    # The star's layout and look, from PicoLEDs' IndoorTree example.
+    target_include_directories(ShowIndoorTree PRIVATE
+        ${PICOLEDS_PATH}/examples/IndoorTree)
+    show_ota(ShowIndoorTree indoortree)
+    pico_add_extra_outputs(ShowIndoorTree)
 
     # The mini tree: 7 zig-zag strands of 200 (one tree in 2026).
     add_executable(ShowMiniTree ShowMiniTree.cpp)

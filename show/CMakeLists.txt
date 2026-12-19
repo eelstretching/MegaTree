@@ -89,6 +89,18 @@ else()
     message(STATUS "Show: no over-the-air updates (needs WiFi and the processor board)")
 endif()
 set(SHOW_OTA ${SHOW_OTA} PARENT_SCOPE)
+#
+# WiFi builds without OTA (the budget board's Pico 2 W) still answer to
+# <prop>.local, for show/cmd.py and nc.
+if(NOT SHOW_WIFI_SSID STREQUAL "" AND NOT SHOW_OTA)
+    set(SHOW_MDNS ON)
+    target_compile_definitions(Show PRIVATE SHOW_MDNS=1)
+    target_link_libraries(Show PRIVATE pico_lwip_mdns)
+    message(STATUS "Show: answers to <prop>.local (mDNS), no OTA")
+else()
+    set(SHOW_MDNS OFF)
+endif()
+set(SHOW_MDNS ${SHOW_MDNS} PARENT_SCOPE)
 # show_ota(target name): sets a show firmware up for over-the-air updates, if
 # this build has them. It answers to <name>.local and labels its image with
 # the target's name (e.g. ShowTree), which show/push.py checks before a push.
@@ -110,9 +122,12 @@ set(SHOW_OTA ${SHOW_OTA} PARENT_SCOPE)
 # showtree-bench.local and so on instead.
 set(SHOW_OTA_NAME_SUFFIX "" CACHE STRING
     "Added to every prop's network name (e.g. -bench for a bench board)")
+#
+# In a WiFi build without OTA (the budget board) it only gives the firmware
+# its network name, <name>.local.
 
 function(show_ota target name)
-    if(NOT SHOW_OTA)
+    if(NOT SHOW_OTA AND NOT SHOW_MDNS)
         return()
     endif()
     set(name "${name}${SHOW_OTA_NAME_SUFFIX}")
@@ -125,12 +140,17 @@ function(show_ota target name)
         "}\n")
     configure_file(${src}.in ${src} COPYONLY)
     target_sources(${target} PRIVATE ${src})
+    if(NOT SHOW_OTA)
+        return()  # Just the name: no pushed image without OTA.
+    endif()
     #
     # The pushed image: the same sources, libraries and settings, as TBYB.
     get_target_property(dir ${target} SOURCE_DIR)
     get_target_property(sources ${target} SOURCES)
     get_target_property(libs ${target} LINK_LIBRARIES)
     get_target_property(defs ${target} COMPILE_DEFINITIONS)
+    get_target_property(incs ${target} INCLUDE_DIRECTORIES)
+    get_target_property(opts ${target} COMPILE_OPTIONS)
     set(abs_sources "")
     foreach(f ${sources})
         if(NOT IS_ABSOLUTE ${f})
@@ -142,6 +162,12 @@ function(show_ota target name)
     target_link_libraries(${target}_ota ${libs})
     if(defs)
         target_compile_definitions(${target}_ota PRIVATE ${defs})
+    endif()
+    if(incs)
+        target_include_directories(${target}_ota PRIVATE ${incs})
+    endif()
+    if(opts)
+        target_compile_options(${target}_ota PRIVATE ${opts})
     endif()
     target_compile_definitions(${target}_ota PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
     pico_set_program_name(${target}_ota "${target}")
