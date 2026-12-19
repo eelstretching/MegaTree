@@ -13,6 +13,9 @@
 // core 1 sends that back. One connection at a time per prop; a second gets
 // "busy". A connection that says nothing for 10 minutes is closed.
 //
+// A prop can also serve a web page of buttons for its commands (setWebPage),
+// for a phone: http://<prop>.local/.
+//
 // WiFi builds only; in the others take() is never true.
 
 #include <stdint.h>
@@ -40,6 +43,14 @@ class RemoteCommands {
 
     /// @brief Core 0: the command from take() has finished.
     static void done();
+
+    /// @brief Core 0, before TimeService::start: also serve a web page on
+    /// port 80 (http://<prop>.local/), for a phone. The page sends commands
+    /// as GET /cmd?c=<command> and gets back what the command printed, as
+    /// plain text; they go through the same queue as the socket's, so while
+    /// one is running the other gets "busy". The page stays where it is (a
+    /// string literal); props that don't call this serve nothing.
+    static void setWebPage(const char* html);
 };
 
 }  // namespace show

@@ -4,3 +4,4 @@ build-pb/
 show/wifi_secrets.cmake
 build-rtc/
 __pycache__/
+build-bb/

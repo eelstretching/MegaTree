@@ -30,9 +30,18 @@
 #ifndef SHOW_OTA
 #define SHOW_OTA 0
 #endif
-#if SHOW_OTA
+//
+// A network name (name.local, mDNS) without over-the-air updates: WiFi builds
+// for boards without the OTA flash layout, like the budget board's Pico 2 W.
+#ifndef SHOW_MDNS
+#define SHOW_MDNS 0
+#endif
+#define SHOW_NAMED (SHOW_OTA || SHOW_MDNS)
+#if SHOW_NAMED
 #include "lwip/apps/mdns.h"
 #include "lwip/netif.h"
+#endif
+#if SHOW_OTA
 #include "ota.hpp"
 #include "hardware/structs/watchdog.h"
 #include "pico/bootrom.h"
@@ -158,7 +167,7 @@ void TimeService::noteFrame() {
     watchCore1();
 }
 
-#if SHOW_OTA
+#if SHOW_NAMED
 // Each show firmware gets its own name and label, from show_ota() in
 // show/CMakeLists.txt.
 extern const char kOtaName[];
@@ -166,7 +175,7 @@ extern const char kOtaLabelTag[];
 #endif
 
 const char* TimeService::hostName() {
-#if SHOW_OTA
+#if SHOW_NAMED
     return kOtaName;
 #else
     return "";
@@ -747,6 +756,18 @@ static void wifiCameUp() {
     tlog("Time: on WiFi\n");
     cueStart();
     RemoteCommands::start();
+#if SHOW_MDNS
+    //
+    // Answer to name.local (OTA builds do this with their update server).
+    // Once is enough: the responder follows the link across re-joins.
+    static bool mdnsStarted = false;
+    if (!mdnsStarted) {
+        mdns_resp_init();
+        mdns_resp_add_netif(&cyw43_state.netif[CYW43_ITF_STA], kOtaName);
+        mdnsStarted = true;
+        tlog("Time: answering to %s.local\n", kOtaName);
+    }
+#endif
 }
 
 //
@@ -820,7 +841,7 @@ static bool radioStart() {
         return false;
     }
     cyw43_arch_enable_sta_mode();
-#if SHOW_OTA
+#if SHOW_NAMED
     //
     // The name goes out with DHCP too, so the router's client list shows
     // which prop is which.

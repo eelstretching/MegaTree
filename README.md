@@ -196,6 +196,39 @@ picotool load -f -x build-rtc/ShowTree.uf2
 It should print `Show: no SHOW_WIFI_SSID`. Loading one onto an OTA board
 wipes its OTA slot; load the WiFi build over USB again to get OTA back.
 
+## The indoor tree (budget board)
+
+`ShowIndoorTree` (ShowIndoorTree.cpp) runs the real tree in the living room:
+three strands of 400 seed pixels on the LED budget board (a Pico 2 W
+carrier), strands top to bottom on J2 outputs 1-3 (GP0-2), the seed-pixel star
+on output 4 (GP3). Traditional bulb looks (warm white, C9 multicolor,
+twinkle, slo-glo, waves, chase, Starlight, TwinkleFox) fading one into the
+next, about half an hour round, from power on. It needs `led-budget-board/`
+checked out next to MegaTree too:
+
+```sh
+git -C ../led-budget-board pull
+cmake --preset budget-board          # -> build-bb/
+ninja -C build-bb ShowIndoorTree
+picotool load -f -x build-bb/ShowIndoorTree.uf2
+```
+
+With `show/wifi_secrets.cmake` there (cmake prints `Show: answers to
+<prop>.local (mDNS), no OTA`) it joins the WiFi and takes its commands from
+anywhere in the house:
+
+- **A phone**: http://indoortree.local/, a page of buttons (next, back,
+  brighter, dimmer, each pattern).
+- **A terminal**: `nc indoortree.local 4244`, or `show/cmd.py next indoor`,
+  `show/cmd.py scene 3 indoor`, `show/cmd.py status indoor`.
+
+No OTA (the Pico 2 W hasn't the processor board's flash layout): load it over
+USB. Serial and network commands: `?` help, `S` status, `J`/`K` next/back,
+`G n` hold pattern n, `N` carry on round the loop, `P` list, `+`/`-` and
+`B n` brightness (boots at 40), `D` dithering, `L` log. Settings (`-D...`):
+`NUM_STRANDS`, `STRAND_LEN`, `START_PIN`, `STAR_PIN` (-1 for no star),
+`BRIGHTNESS`.
+
 ## New Year's Eve countdown
 
 New Year's Eve is part of the show (`ShowTree`), so there's nothing to load

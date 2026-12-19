@@ -10,6 +10,7 @@
     show/cmd.py raw "G 5" mini         # any command, as typed on the serial port
     show/cmd.py shell tree             # type commands at one prop, like a serial terminal
     show/cmd.py status --ip tree=192.168.1.157   # if showtree.local doesn't resolve
+    show/cmd.py next indoor            # the indoor tree's next pattern
 
 Commands (the serial command in brackets; `show/cmd.py help tree` prints the
 prop's own help):
@@ -37,12 +38,16 @@ prop's own help):
                            before midnight; back by itself at 12:15 pretend
                            time, or with normal (Y 6100: the tree's countdown
                            starting)
+    next            [J]    the next scene or pattern (indoor tree, office tree)
+    back            [K]    the pattern before (indoor tree)
     help            [?]    the prop's list of commands
     raw "CMD"              any command at all
     shell                  an interactive session with one prop (quit to leave)
 
 Props: tree, arches1, arches2, mini, or all (the default, except santa,
-ruler and strands, which default to the tree). Commands go to every prop at the same
+ruler and strands, which default to the tree). The indoor tree (indoor) isn't
+one of all, since its commands mean other things; name it, and next and back
+default to it. Commands go to every prop at the same
 moment, so ones that put a prop out of step (scene, rainbow, citgo, ...)
 keep them together when sent to all.
 
@@ -65,7 +70,10 @@ PROPS = {
     "arches1": "arches1",
     "arches2": "arches2",
     "mini": "minitree",
+    "indoor": "indoortree",
 }
+# The lawn: what "all" means, and where commands go if no prop is named.
+LAWN = ["tree", "arches1", "arches2", "mini"]
 
 # name: (serial command, how many arguments it takes at most, default props)
 COMMANDS = {
@@ -86,6 +94,8 @@ COMMANDS = {
     "ruler": ("R", 1, ["tree"]),
     "strands": ("O", 1, ["tree"]),
     "newyear": ("Y", 1, None),
+    "next": ("J", 0, ["indoor"]),
+    "back": ("K", 0, ["indoor"]),
     "help": ("?", 0, None),
 }
 
@@ -286,7 +296,7 @@ def main():
     props = [a for a in args.rest if a in PROPS or a == "all"]
     extra = [a for a in args.rest if a not in props]
     if "all" in props:
-        props = list(PROPS)
+        props = list(LAWN)
 
     name = args.command.lower()
     if name == "shell":
@@ -298,7 +308,7 @@ def main():
         if len(extra) != 1:
             ap.error('raw wants one command, quoted if it has a space: show/cmd.py raw "G 3"')
         line = extra[0]
-        props = props or list(PROPS)
+        props = props or list(LAWN)
     elif name in COMMANDS:
         letter, most, default_props = COMMANDS[name]
         if len(extra) > most:
@@ -320,7 +330,7 @@ def main():
         if arg and arg != "off" and not arg.isdigit():
             ap.error(f"{name} wants a number, not {arg}")
         line = f"{letter} {arg}".strip()
-        props = props or default_props or list(PROPS)
+        props = props or default_props or list(LAWN)
     else:
         ap.error(f"unknown command {args.command}; pick from "
                  + ", ".join([*COMMANDS, "raw", "shell"]))
