@@ -201,6 +201,18 @@ if(PICO_CYW43_SUPPORTED)
     show_ota(ShowIndoorTree indoortree)
     pico_add_extra_outputs(ShowIndoorTree)
 
+    # The house string: 50 bulb pixels indoors on the budget board, classic
+    # Christmas patterns and chases (show/BulbChase), commands over WiFi.
+    add_executable(ShowHouseString ShowHouseString.cpp show/src/BulbChase.cpp)
+    pico_set_program_name(ShowHouseString "ShowHouseString")
+    pico_set_program_version(ShowHouseString "0.1")
+    pico_enable_stdio_uart(ShowHouseString 1)
+    pico_enable_stdio_usb(ShowHouseString 1)
+    target_compile_options(ShowHouseString PRIVATE -Wall -Wextra)
+    target_link_libraries(ShowHouseString Show PicoLEDs pico_stdlib)
+    show_ota(ShowHouseString housestring)
+    pico_add_extra_outputs(ShowHouseString)
+
     # The mini tree: 7 zig-zag strands of 200 (one tree in 2026).
     add_executable(ShowMiniTree ShowMiniTree.cpp)
     pico_set_program_name(ShowMiniTree "ShowMiniTree")

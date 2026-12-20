@@ -11,6 +11,7 @@
     show/cmd.py shell tree             # type commands at one prop, like a serial terminal
     show/cmd.py status --ip tree=192.168.1.157   # if showtree.local doesn't resolve
     show/cmd.py next indoor            # the indoor tree's next pattern
+    show/cmd.py next house             # the house string's next pattern
 
 Commands (the serial command in brackets; `show/cmd.py help tree` prints the
 prop's own help):
@@ -38,16 +39,17 @@ prop's own help):
                            before midnight; back by itself at 12:15 pretend
                            time, or with normal (Y 6100: the tree's countdown
                            starting)
-    next            [J]    the next scene or pattern (indoor tree, office tree)
-    back            [K]    the pattern before (indoor tree)
+    next            [J]    the next scene or pattern (indoor tree, house
+                           string, office tree)
+    back            [K]    the pattern before (indoor tree, house string)
     help            [?]    the prop's list of commands
     raw "CMD"              any command at all
     shell                  an interactive session with one prop (quit to leave)
 
 Props: tree, arches1, arches2, mini, or all (the default, except santa,
-ruler and strands, which default to the tree). The indoor tree (indoor) isn't
-one of all, since its commands mean other things; name it, and next and back
-default to it. Commands go to every prop at the same
+ruler and strands, which default to the tree). The indoor tree (indoor) and the
+house string (house) aren't in all, since their commands mean other things;
+name them (next and back default to the indoor tree). Commands go to every prop at the same
 moment, so ones that put a prop out of step (scene, rainbow, citgo, ...)
 keep them together when sent to all.
 
@@ -71,6 +73,7 @@ PROPS = {
     "arches2": "arches2",
     "mini": "minitree",
     "indoor": "indoortree",
+    "house": "housestring",
 }
 # The lawn: what "all" means, and where commands go if no prop is named.
 LAWN = ["tree", "arches1", "arches2", "mini"]
