@@ -460,6 +460,10 @@ void ShowDirector::printHelp() {
     printf("Over WiFi too: show/cmd.py, or nc %s.local %u\n",
            TimeService::hostName()[0] ? TimeService::hostName() : "<prop>",
            (unsigned)RemoteCommands::kPort);
+    if (servesWebPage) {
+        printf("Phone page: http://%s.local/\n",
+               TimeService::hostName()[0] ? TimeService::hostName() : "<prop>");
+    }
 #endif
     printf("Show hours: %02d:%02d to %02d:%02d local (UTC%+d), dark otherwise\n",
            (int)(hours.startMinute / 60), (int)(hours.startMinute % 60),
@@ -499,6 +503,127 @@ void ShowDirector::printHelp() {
         printf(" %d %s (%lu s)%s", i + 1, kScenes[i].name,
                (unsigned long)kScenes[i].seconds, i + 1 < NUM_SCENES ? "," : "\n");
     }
+}
+
+//
+// The phone page (serveWebPage). Each button sends a command (GET
+// /cmd?c=F) and shows what it printed, then the status. Built once, on the
+// heap, from what this prop has turned on; it stays for good.
+#if SHOW_WIFI
+namespace {
+
+struct PageWriter {
+    char* buf;
+    int size;
+    int n = 0;
+    void add(const char* text) {
+        if (n < size - 1) {
+            n += snprintf(buf + n, size - n, "%s", text);
+        }
+    }
+    void button(const char* cmd, const char* label) {
+        if (n < size - 1) {
+            n += snprintf(buf + n, size - n,
+                          "<button onclick=\"c('%s')\">%s</button>", cmd,
+                          label);
+        }
+    }
+};
+
+}  // namespace
+#endif
+
+void ShowDirector::serveWebPage(const char* title) {
+#if SHOW_WIFI
+    if (playlist != nullptr) {
+        return;
+    }
+    static constexpr int kPageSize = 5120;
+    char* page = (char*)malloc(kPageSize);
+    if (page == nullptr) {
+        showLog("Web: no room for the page");
+        return;
+    }
+    PageWriter w{page, kPageSize};
+    w.add("<!DOCTYPE html><html><head><meta charset=utf-8>"
+          "<meta name=viewport content='width=device-width,initial-scale=1'>"
+          "<title>");
+    w.add(title);
+    w.add("</title><style>"
+          "body{font-family:-apple-system,system-ui,sans-serif;margin:16px;"
+          "background:#0f1a12;color:#eef3e8}"
+          "h1{font-size:1.3em;margin:0 0 4px;color:#ffd36b}"
+          "h2{font-size:.95em;margin:14px 0 6px;color:#9fc29a;font-weight:600}"
+          "p{margin:0 0 12px;font-size:.85em;color:#9fb39b}"
+          ".row{display:flex;gap:8px;margin-bottom:8px}"
+          ".row button{flex:1}"
+          "button{font-size:1.05em;padding:14px 6px;border:0;"
+          "border-radius:10px;background:#21402a;color:#eef3e8}"
+          "button:active{background:#3f7a4f}"
+          "button.n{background:#7a1f1f}button.n:active{background:#a83232}"
+          ".g{display:grid;grid-template-columns:1fr 1fr;gap:8px}"
+          "pre{white-space:pre-wrap;font-size:.85em;background:#08100a;"
+          "padding:10px;border-radius:8px;min-height:3em}"
+          "</style></head><body><h1>&#127876; ");
+    w.add(title);
+    w.add("</h1><p>The buttons take this prop out of step with the others "
+          "until Back in step.</p>"
+          "<div class=row><button class=n onclick=\"c('N')\">"
+          "Back in step</button>"
+          "<button onclick=\"c('S')\">Status</button></div>"
+          "<div class=row><button onclick=\"c('V')\">"
+          "&#127909; Showcase reel (from the next minute; Back in step "
+          "stops it)</button></div>"
+          "<pre id=o></pre>");
+    //
+    // The specials this prop has.
+    w.add("<h2>Now</h2><div class=g>");
+    if (hasSanta) {
+        w.button("F", "&#127877; Santa flies");
+    }
+    if (hasSantaFace) {
+        w.button("H", "Santa's face");
+    }
+    w.button("C", "Citgo");
+    if (hasMenorah) {
+        w.button("M", "&#128367; Menorah");
+    }
+    if (hasArcade) {
+        w.button("P 1", "&#128013; Snake");
+        w.button("P 2", "Tetris");
+    }
+    w.button("W", "&#127752; Rainbow Leap");
+    w.button("W 2", "&#127752; Rainbow Leap2");
+    if (hasNewYear) {
+        w.button("Y", "&#127878; New Year (last minute)");
+    }
+    w.button("A", "Stay on (ignore show hours)");
+    w.add("</div><h2>Scenes</h2><div class=g>");
+    for (int i = 0; i < NUM_SCENES; i++) {
+        char cmd[8];
+        char label[40];
+        snprintf(cmd, sizeof cmd, "G %d", i + 1);
+        snprintf(label, sizeof label, "%d. %s", i + 1, kScenes[i].name);
+        w.button(cmd, label);
+    }
+    w.add("</div><script>"
+          "function c(x){fetch('/cmd?c='+encodeURIComponent(x))"
+          ".then(r=>r.text()).then(t=>{if(x!='S')return fetch('/cmd?c=S')"
+          ".then(r=>r.text()).then(s=>t+s);return t})"
+          ".then(t=>{document.getElementById('o').textContent=t})"
+          ".catch(e=>{document.getElementById('o').textContent="
+          "'No answer: '+e})}"
+          "c('S')</script></body></html>");
+    if (w.n >= kPageSize - 1) {
+        showLog("Web: the page didn't fit in %d bytes", kPageSize);
+        free(page);
+        return;
+    }
+    RemoteCommands::setWebPage(page);
+    servesWebPage = true;
+#else
+    (void)title;
+#endif
 }
 
 void ShowDirector::goToScene(SceneId id) {

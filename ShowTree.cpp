@@ -384,6 +384,9 @@ int main() {
     tree.setTopper(&star);
 #endif
 
+    //
+    // The phone page, http://showtree.local/ (WiFi builds).
+    director.serveWebPage("MegaTree");
     director.printHelp();
     while (true) {
         tree.step();

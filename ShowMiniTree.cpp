@@ -252,6 +252,9 @@ int main() {
     tree.setTopper(&star);
 #endif
 
+    //
+    // The phone page, http://minitree.local/ (WiFi builds).
+    director.serveWebPage("Mini tree");
     director.printHelp();
     while (true) {
         tree.step();
