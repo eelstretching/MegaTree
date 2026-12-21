@@ -418,12 +418,13 @@ static void command(const char* line) {
 // The phone page (http://housestring.local/): a button per pattern, built
 // from the list once it's made, plus next/back, brightness and status. Each
 // button sends a command (GET /cmd?c=J) and shows what it printed.
-static char webPage[4096];
+static char webPage[6144];
 
 static void buildWebPage() {
     int n = snprintf(webPage, sizeof webPage, "%s",
         "<!DOCTYPE html><html><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        SHOW_FAVICON_TREE
         "<title>House string</title><style>"
         "body{font-family:-apple-system,system-ui,sans-serif;margin:16px;"
         "background:#1b120c;color:#f6e7cf}"
@@ -558,7 +559,7 @@ int main() {
     // A slow, languid marquee: every third bulb lit, each step a long glow
     // from one bulb to the next (Steve: the quick one was too busy indoors).
     BulbChase* marquee =
-        new BulbChase(canvas, {gold, dark, dark}, ChaseMode::CRAWL, 1400);
+        new BulbChase(canvas, {gold, dark, dark}, ChaseMode::CRAWL, 2200);
     marquee->setSoftness(230);
     add(marquee, "Gold marquee", 2);
 
