@@ -48,6 +48,11 @@ class Sprinkle : public Animation {
     Sprinkle(Canvas* canvas, Animation* background, const RGB& color,
              uint glintsPerSecond);
 
+    /// @brief How many glints start each second; 0 for none. Glints lit
+    /// already finish.
+    void setGlintsPerSecond(uint n) { glintsPerSecond = n; }
+    uint getGlintsPerSecond() { return glintsPerSecond; }
+
     int getFPS() override { return 0; }
     void init() override;
     void startClock(uint64_t now) override;

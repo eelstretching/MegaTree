@@ -342,6 +342,12 @@ class IndoorAnimator : public Animator {
 
 static IndoorAnimator* show_ = nullptr;
 static std::vector<Animation*> keep;
+//
+// Fairy lights' purple glints, for V.
+static Sprinkle* purple = nullptr;
+// The most V allows: a glint lasts about 2.4 s and Sprinkle has room for
+// kMaxGlints at once.
+static constexpr int kMaxPurple = 12;
 
 /// @brief Adds a pattern to the loop, fading in from what came before.
 static void add(Animation* a, const char* name, uint32_t minutes) {
@@ -423,6 +429,7 @@ static void printHelp() {
         "  + / -  brightness up / down by %d\n"
         "  B n    brightness n (1-255; boots at %d)\n"
         "  D      dithering: low channels not dithered (boot) / all / off\n"
+        "  V n    purple glints a second in Fairy lights (0-12, boots at 4)\n"
         "  O      check the strands: green at each one's controller end, red\n"
         "         at the far end (should be green at the bottom); O again ends\n"
         "  F n    flip strand n's direction up the spiral (until a reboot)\n"
@@ -513,6 +520,15 @@ static void command(const char* line) {
                        n, (spiralFlip >> (n - 1)) & 1 ? "top" : "bottom",
                        (unsigned long)spiralFlip);
             }
+            break;
+        case 'V':
+        case 'v':
+            if (hasArg) {
+                purple->setGlintsPerSecond(n > kMaxPurple ? kMaxPurple : n);
+            }
+            printf("Purple: %u glints a second in Fairy lights (V n, 0-%d; "
+                   "until a reboot)\n",
+                   purple->getGlintsPerSecond(), kMaxPurple);
             break;
         case 'D':
         case 'd':
@@ -711,7 +727,8 @@ int main() {
     // whole tree.
     TwinkleFox* fairy = new TwinkleFox(canvas, 2, 7, 600);
     fairy->addPalette(FairyLightPalette);
-    add(new Sprinkle(canvas, fairy, RGB(150, 0, 255), 4), "Fairy lights", 3);
+    purple = new Sprinkle(canvas, fairy, RGB(150, 0, 255), 4);
+    add(purple, "Fairy lights", 3);
     keep.push_back(fairy);
 
     //
