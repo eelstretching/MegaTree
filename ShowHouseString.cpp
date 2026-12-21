@@ -527,33 +527,43 @@ int main() {
     const std::vector<RGB>& multi = ClassicLights::Multicolor;
 
     //
-    // Calm patterns and chases taking turns, about half an hour round.
+    // Calm patterns and chases taking turns, about half an hour round. The
+    // vibe is Nat King Cole's The Christmas Song (Steve): every chase is a
+    // slow glow from bulb to bulb, nothing that ticks or blinks.
     add(new ClassicLights(canvas, multi), "Multicolor", 3);
 
     BulbChase* redGreen = new BulbChase(canvas, {red, red, green, green},
-                                        ChaseMode::CRAWL, 600);
+                                        ChaseMode::CRAWL, 2400);
+    redGreen->setSoftness(220);
     add(redGreen, "Red-green chase", 2);
 
     ClassicLights* twinkle =
         new ClassicLights(canvas, multi, ClassicMode::TWINKLE);
-    twinkle->setTwinkles(8);  // 8 a second on 100 bulbs
+    twinkle->setTwinkles(4);  // 4 a second on 100 bulbs
     add(twinkle, "Multi twinkle", 3);
 
     BulbChase* cane = new BulbChase(canvas, {red, red, red, white, white, white},
-                                    ChaseMode::CRAWL, 450);
+                                    ChaseMode::CRAWL, 2000);
+    cane->setSoftness(220);
     add(cane, "Candy cane", 2);
 
-    add(new ClassicLights(canvas, multi, ClassicMode::SLO_GLO), "Slo-glo", 2);
+    ClassicLights* sloGlo =
+        new ClassicLights(canvas, multi, ClassicMode::SLO_GLO);
+    sloGlo->setPeriodMs(16000);
+    add(sloGlo, "Slo-glo", 2);
 
     BulbChase* wipe = new BulbChase(canvas, {red, green, warmWhite},
-                                    ChaseMode::WIPE, 80);
-    wipe->setHoldSteps(40);  // 8 s filling, 3 s resting full
+                                    ChaseMode::WIPE, 200);
+    wipe->setSoftness(255);   // each bulb glows on as the fill reaches it
+    wipe->setHoldSteps(60);   // 20 s filling, 12 s resting full
     add(wipe, "Christmas wipe", 2);
 
     add(new Starlight(canvas, RGB(213, 150, 20), RGB(255, 240, 200), 4),
         "Starlight", 3);
 
-    add(new BulbChase(canvas, multi, ChaseMode::CRAWL, 700), "Multi crawl", 2);
+    BulbChase* crawl = new BulbChase(canvas, multi, ChaseMode::CRAWL, 2600);
+    crawl->setSoftness(220);
+    add(crawl, "Multi crawl", 2);
 
     //
     // A slow, languid marquee: every third bulb lit, each step a long glow
@@ -564,16 +574,17 @@ int main() {
     add(marquee, "Gold marquee", 2);
 
     //
-    // The old flasher's "alternate": odd and even bulbs swap red and green.
+    // The old flasher's "alternate", slowed to a breath: odd and even bulbs
+    // trade red and green, fading through dim over most of 5 s.
     BulbChase* swap =
-        new BulbChase(canvas, {red, green}, ChaseMode::CRAWL, 1500);
-    swap->setSoftness(90);
+        new BulbChase(canvas, {red, green}, ChaseMode::CRAWL, 5000);
+    swap->setSoftness(255);
     add(swap, "Red-green flash", 2);
 
     std::vector<RGB> warm = {warmWhite};
     ClassicLights* warmTwinkle =
         new ClassicLights(canvas, warm, ClassicMode::TWINKLE);
-    warmTwinkle->setTwinkles(6);
+    warmTwinkle->setTwinkles(3);
     add(warmTwinkle, "Warm twinkle", 3);
 
     //
