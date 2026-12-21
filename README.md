@@ -225,7 +225,7 @@ anywhere in the house:
 No OTA (the Pico 2 W hasn't the processor board's flash layout): load it over
 USB. Serial and network commands: `?` help, `S` status, `J`/`K` next/back,
 `G n` hold pattern n, `N` carry on round the loop, `P` list, `+`/`-` and
-`B n` brightness (boots at 40), `D` dithering, `V n` purple glints a second in Fairy lights (0-12), `L` log. Settings (`-D...`):
+`B n` brightness (boots at 40), `D` dithering, `V n` / `U n` purple / blue glints a second in Fairy lights (0-12), `L` log. Settings (`-D...`):
 `NUM_STRANDS`, `STRAND_LEN`, `START_PIN`, `STAR_PIN` (-1 for no star),
 `BRIGHTNESS`.
 
