@@ -343,8 +343,9 @@ class IndoorAnimator : public Animator {
 static IndoorAnimator* show_ = nullptr;
 static std::vector<Animation*> keep;
 //
-// Fairy lights' purple glints, for V.
+// Fairy lights' purple and blue glints, for V and U.
 static Sprinkle* purple = nullptr;
+static Sprinkle* blue = nullptr;
 // The most V allows: a glint lasts about 2.4 s and Sprinkle has room for
 // kMaxGlints at once.
 static constexpr int kMaxPurple = 12;
@@ -430,6 +431,7 @@ static void printHelp() {
         "  B n    brightness n (1-255; boots at %d)\n"
         "  D      dithering: low channels not dithered (boot) / all / off\n"
         "  V n    purple glints a second in Fairy lights (0-12, boots at 4)\n"
+        "  U n    blue glints a second in Fairy lights (0-12, boots at 4)\n"
         "  O      check the strands: green at each one's controller end, red\n"
         "         at the far end (should be green at the bottom); O again ends\n"
         "  F n    flip strand n's direction up the spiral (until a reboot)\n"
@@ -529,6 +531,15 @@ static void command(const char* line) {
             printf("Purple: %u glints a second in Fairy lights (V n, 0-%d; "
                    "until a reboot)\n",
                    purple->getGlintsPerSecond(), kMaxPurple);
+            break;
+        case 'U':
+        case 'u':
+            if (hasArg) {
+                blue->setGlintsPerSecond(n > kMaxPurple ? kMaxPurple : n);
+            }
+            printf("Blue: %u glints a second in Fairy lights (U n, 0-%d; "
+                   "until a reboot)\n",
+                   blue->getGlintsPerSecond(), kMaxPurple);
             break;
         case 'D':
         case 'd':
@@ -728,7 +739,11 @@ int main() {
     TwinkleFox* fairy = new TwinkleFox(canvas, 2, 7, 600);
     fairy->addPalette(FairyLightPalette);
     purple = new Sprinkle(canvas, fairy, RGB(150, 0, 255), 4);
-    add(purple, "Fairy lights", 3);
+    keep.push_back(purple);
+    //
+    // And blue ones among them too (Steve's son asked, 2026-12-21).
+    blue = new Sprinkle(canvas, purple, RGB(0, 60, 255), 4);
+    add(blue, "Fairy lights", 3);
     keep.push_back(fairy);
 
     //
