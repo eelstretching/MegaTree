@@ -39,6 +39,7 @@
 #include "ShowDirector.h"
 #include "ShowLog.h"
 #include "ShowRemote.h"
+#include "ShowSchedule.h"
 #include "ShowTime.h"
 #include "Starlight.h"
 #include "Strip.h"
@@ -281,6 +282,69 @@ static void colorCheck() {
            "loop.\n");
 }
 
+//
+// Lights on 4:30 pm to 11 pm local time (Steve, 2026-12-20), going by NTP.
+// Until the WiFi has told us the time it stays on. X turns it off and W on
+// by hand; either lasts until the schedule next changes (off at 9 pm stays
+// off through 11 pm and comes on at 4:30 pm tomorrow).
+#ifndef ON_MINUTE
+#define ON_MINUTE (16 * 60 + 30)
+#endif
+#ifndef OFF_MINUTE
+#define OFF_MINUTE (23 * 60)
+#endif
+static const ShowHours kHours = {-5 * 60, ON_MINUTE, OFF_MINUTE};
+
+enum class Override { NONE, ON, OFF };
+static Override override_ = Override::NONE;
+static bool lastScheduled = true;
+static bool lightsOn = true;
+
+/// @brief Whether the schedule says on now, and whether we know the time.
+static bool scheduledOn(bool& known) {
+    TimeStatus ts = TimeService::status();
+    known = ts.source != TimeSource::NONE;
+    if (!known) {
+        return true;
+    }
+    int64_t unixUs = (int64_t)time_us_64() + ts.offsetUs;
+    int y, mo, d, h, mi, sec;
+    localTime(unixUs, kHours.utcOffsetMinutes, y, mo, d, h, mi, sec);
+    int m = h * 60 + mi;
+    if (kHours.startMinute <= kHours.endMinute) {
+        return m >= kHours.startMinute && m < kHours.endMinute;
+    }
+    return m >= kHours.startMinute || m < kHours.endMinute;
+}
+
+/// @brief Whether the lights should be on now, after any override.
+static bool wantOn() {
+    bool known;
+    bool sched = scheduledOn(known);
+    if (sched != lastScheduled) {
+        override_ = Override::NONE;  // the schedule moved on; so do we
+        lastScheduled = sched;
+    }
+    if (override_ != Override::NONE) {
+        return override_ == Override::ON;
+    }
+    return sched;
+}
+
+static void printPower() {
+    bool known;
+    bool sched = scheduledOn(known);
+    printf("      Lights %s (%s); schedule %d:%02d pm to %d:%02d pm, %s\n",
+           lightsOn ? "ON" : "OFF",
+           override_ == Override::ON    ? "W: on until the schedule changes"
+           : override_ == Override::OFF ? "X: off until the schedule changes"
+           : !known                     ? "no time yet, so on"
+                                        : "by the schedule",
+           (int)(kHours.startMinute / 60 - 12), (int)(kHours.startMinute % 60),
+           (int)(kHours.endMinute / 60 - 12), (int)(kHours.endMinute % 60),
+           !known ? "time unknown" : sched ? "on now" : "off now");
+}
+
 static void printStatus() {
     uint64_t in = show_->usIntoPattern() / 1000000;
     uint64_t up = time_us_64() / 1000000;
@@ -303,6 +367,7 @@ static void printStatus() {
            : ts.wifiUp ? "up"
                        : "down",
            host[0] ? " (" : "", host, host[0] ? ".local)" : "");
+    printPower();
     printDithering();
     printOrder();
     printf("      Build: %s\n", ShowDirector::buildVersion());
@@ -323,6 +388,7 @@ static void printHelp() {
         "  B n    brightness n (1-255; boots at %d)\n"
         "  D      dithering: low channels not dithered (boot) / all / off\n"
         "  O      color check (red, green, blue); again for the next order\n"
+        "  X / W  lights off / on, until the schedule next changes\n"
         "  L      the log (survives a reboot)\n"
         "  ?      this list\n",
         ShowDirector::buildVersion(), BRIGHTNESS_STEP, BRIGHTNESS);
@@ -399,6 +465,16 @@ static void command(const char* line) {
         case 'o':
             colorCheck();
             break;
+        case 'X':
+        case 'x':
+            override_ = Override::OFF;
+            printf("Lights off until the schedule next turns them on\n");
+            break;
+        case 'W':
+        case 'w':
+            override_ = Override::ON;
+            printf("Lights on until the schedule next turns them off\n");
+            break;
         case 'L':
         case 'l':
             ShowLog::dump();
@@ -442,6 +518,8 @@ static void buildWebPage() {
         "<button onclick=\"c('J')\">Next &#9654;</button></div>"
         "<div class=row><button onclick=\"c('-')\">Dimmer</button>"
         "<button onclick=\"c('+')\">Brighter</button></div>"
+        "<div class=row><button onclick=\"c('X')\">Lights off</button>"
+        "<button onclick=\"c('W')\">Lights on</button></div>"
         "<div class=row><button onclick=\"c('N')\">Go round the loop</button>"
         "<button onclick=\"c('S')\">Status</button></div>"
         "<pre id=o></pre><div class=p>");
@@ -610,7 +688,23 @@ int main() {
 
     animator.init();
     while (true) {
-        animator.step();
+        bool on = wantOn();
+        if (on != lightsOn) {
+            lightsOn = on;
+            printf("Lights %s\n", on ? "on" : "off");
+            if (on) {
+                //
+                // Fade back in from black where the loop left off.
+                show_->go(show_->current());
+            }
+        }
+        if (lightsOn) {
+            animator.step();
+        } else {
+            canvas->clear();
+            canvas->show();
+            sleep_ms(1000 / FPS);
+        }
         //
         // The self heal and core 1's log, as ShowDirector::update does it.
         TimeService::noteFrame();
