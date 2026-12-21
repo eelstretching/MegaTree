@@ -555,10 +555,11 @@ int main() {
     add(new BulbChase(canvas, multi, ChaseMode::CRAWL, 700), "Multi crawl", 2);
 
     //
-    // A theater marquee: every third bulb lit, stepping quickly and crisply.
+    // A slow, languid marquee: every third bulb lit, each step a long glow
+    // from one bulb to the next (Steve: the quick one was too busy indoors).
     BulbChase* marquee =
-        new BulbChase(canvas, {gold, dark, dark}, ChaseMode::CRAWL, 300);
-    marquee->setSoftness(40);
+        new BulbChase(canvas, {gold, dark, dark}, ChaseMode::CRAWL, 1400);
+    marquee->setSoftness(230);
     add(marquee, "Gold marquee", 2);
 
     //
