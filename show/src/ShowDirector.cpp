@@ -538,7 +538,7 @@ void ShowDirector::serveWebPage(const char* title) {
     if (playlist != nullptr) {
         return;
     }
-    static constexpr int kPageSize = 5120;
+    static constexpr int kPageSize = 6144;
     char* page = (char*)malloc(kPageSize);
     if (page == nullptr) {
         showLog("Web: no room for the page");
@@ -547,7 +547,7 @@ void ShowDirector::serveWebPage(const char* title) {
     PageWriter w{page, kPageSize};
     w.add("<!DOCTYPE html><html><head><meta charset=utf-8>"
           "<meta name=viewport content='width=device-width,initial-scale=1'>"
-          "<title>");
+          SHOW_FAVICON_TREE "<title>");
     w.add(title);
     w.add("</title><style>"
           "body{font-family:-apple-system,system-ui,sans-serif;margin:16px;"

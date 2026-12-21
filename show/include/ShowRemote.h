@@ -20,6 +20,12 @@
 
 #include <stdint.h>
 
+//
+// A Christmas tree emoji as the favicon, for the phone pages' <head> (an
+// inline SVG, so no second request to the prop for /favicon.ico).
+#define SHOW_FAVICON_TREE \
+    "<link rel=icon href='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%84%3C/text%3E%3C/svg%3E'>"
+
 namespace show {
 
 class RemoteCommands {

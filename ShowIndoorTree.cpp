@@ -358,12 +358,13 @@ static void command(const char* line) {
 // The phone page (http://indoortree.local/): a button per pattern, built
 // from the list once it's made, plus next/back, brightness and status. Each
 // button sends a command (GET /cmd?c=J) and shows what it printed.
-static char webPage[4096];
+static char webPage[6144];
 
 static void buildWebPage() {
     int n = snprintf(webPage, sizeof webPage, "%s",
         "<!DOCTYPE html><html><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        SHOW_FAVICON_TREE
         "<title>Indoor tree</title><style>"
         "body{font-family:-apple-system,system-ui,sans-serif;margin:16px;"
         "background:#1b120c;color:#f6e7cf}"
