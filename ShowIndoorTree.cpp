@@ -1,0 +1,532 @@
+//
+// The indoor tree: a real 6-7 ft Christmas tree in the living room, wound
+// with three strands of 400 seed pixels on the LED budget board (a Pico 2 W
+// carrier), and the seed-pixel star from PicoLEDs' examples/IndoorTree/star
+// on the output after them if there is one.
+//
+// It plays traditional Christmas lights, slowly, round and round from power
+// on: warm white and old-fashioned multicolor (red, green, blue, orange,
+// yellow) in the patterns an old light controller had (steady, twinkle,
+// slo-glo, waves, a chase), plus the gold Starlight and some TwinkleFox.
+// Every pattern fades in from the one before over a few seconds, and one
+// time round is about half an hour. (It started as PicoLEDs' IndoorTree
+// example, PicoLEDs#14/#24/#25.)
+//
+// It's a show firmware like the lawn props, so in a WiFi build (credentials
+// in show/wifi_secrets.cmake, as for the others) it joins the WiFi on core 1
+// and takes its commands over the network as well as USB serial:
+//
+//     http://indoortree.local/      (buttons, for a phone)
+//     nc indoortree.local 4244
+//     show/cmd.py next indoor
+//
+// and gets the show's self heal (a hung core 1 reboots the board) and log
+// that survives a reboot (L). No OTA: the Pico 2 W hasn't the processor
+// board's flash layout, and the tree is next to a laptop anyway.
+//
+// Wiring on the budget board (PICO_BOARD=led_budget_board, the budget-board
+// preset): strands top to bottom on J2 outputs 1-3 (GP0-2), the star on
+// output 4 (GP3). Strands that aren't plugged in don't matter. On a bare
+// Pico 2 W it's five strands of 200 on GP2-6 and the star on GP7, as
+// PicoLEDs' IndoorTree was.
+//
+// Commands (type one and press Enter; + and - work at once): ? lists them.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <vector>
+
+#include "Animator.h"
+#include "Canvas.h"
+#include "ClassicLights.h"
+#include "HolidayPalettes.h"
+#include "IndoorStar.h"
+#include "ShowDirector.h"
+#include "ShowLog.h"
+#include "ShowRemote.h"
+#include "ShowTime.h"
+#include "Starlight.h"
+#include "Strip.h"
+#include "TwinkleFox.h"
+#include "pico/stdlib.h"
+
+using namespace show;
+
+//
+// Any of these can be overridden from CMake (-DNUM_STRANDS=4 and so on).
+#ifdef LED_BUDGET_BOARD
+#ifndef NUM_STRANDS
+#define NUM_STRANDS 3
+#endif
+#ifndef START_PIN
+#define START_PIN 0
+#endif
+#ifndef STRAND_LEN
+#define STRAND_LEN 400
+#endif
+#else
+#ifndef NUM_STRANDS
+#define NUM_STRANDS 5
+#endif
+#ifndef START_PIN
+#define START_PIN 2
+#endif
+#ifndef STRAND_LEN
+#define STRAND_LEN 200
+#endif
+#endif
+//
+// The star, on its own output after the strands; -DSTAR_PIN=-1 for none.
+#ifndef STAR_PIN
+#define STAR_PIN (START_PIN + NUM_STRANDS)
+#endif
+//
+// Out of 255. Seed pixels are bright, and this is a living room: 40 is a
+// cozy glow. + and - change it by BRIGHTNESS_STEP, B n sets it.
+#ifndef BRIGHTNESS
+#define BRIGHTNESS 40
+#endif
+#define BRIGHTNESS_STEP 8
+//
+// Dithering keeps slow fades smooth at low brightness, but a channel worth
+// less than a step or two (the green in a dim red bulb) blinks instead, so
+// channels that scale below this many steps aren't (PicoLEDs#25, Steve: "a
+// lot better"). D cycles through this, dithering everything, and none.
+#ifndef DITHER_MIN
+#define DITHER_MIN 4
+#endif
+//
+// How long each pattern fades in from the one before.
+#define FADE_MS 4000
+#define FPS 40
+
+/// @brief One pattern in the loop.
+struct Pattern {
+    Animation* animation;  // a CrossFade round the pattern
+    const char* name;
+    uint32_t seconds;
+};
+
+/// @brief Plays the patterns in turn for their times, or holds one (G n).
+class IndoorAnimator : public Animator {
+    std::vector<Pattern> patterns;
+    uint64_t patternStartUs = 0;
+    bool held = false;
+
+   public:
+    IndoorAnimator(Canvas* canvas) : Animator(canvas, FPS) {}
+
+    void addPattern(Animation* a, const char* name, uint32_t seconds) {
+        patterns.push_back({a, name, seconds});
+        add(a);
+    }
+
+    int count() { return (int)patterns.size(); }
+    int current() { return pos; }
+    bool isHeld() { return held; }
+    const char* name(int i) { return patterns[i].name; }
+
+    void init() override {
+        Animator::init();
+        patternStartUs = time_us_64();
+    }
+
+    void animationChanged() override {
+        printf("Now showing %d: %s\n", pos + 1, patterns[pos].name);
+    }
+
+    bool step() override {
+        if (!held && !patterns.empty() &&
+            time_us_64() - patternStartUs >=
+                (uint64_t)patterns[pos].seconds * 1000000) {
+            go(pos + 1);
+        }
+        return Animator::step();
+    }
+
+    /// @brief Starts pattern i (wrapping round), fading in from what's
+    /// showing now.
+    void go(int i) {
+        int n = count();
+        if (n == 0) {
+            return;
+        }
+        animations[pos]->finish();
+        pos = (i % n + n) % n;
+        animationChanged();
+        uint64_t now = clockUs();
+        startAnimation(animations[pos], now - now % usPerFrame + usPerFrame);
+        patternStartUs = time_us_64();
+    }
+
+    void skip(int by) { go(pos + by); }
+
+    void hold(int i) {
+        held = true;
+        go(i);
+    }
+
+    void carryOn() {
+        held = false;
+        patternStartUs = time_us_64();
+    }
+
+    uint64_t usIntoPattern() { return time_us_64() - patternStartUs; }
+    uint32_t patternSeconds() { return patterns[pos].seconds; }
+
+    void list() {
+        for (int i = 0; i < count(); i++) {
+            printf("%c %2d: %-16s %2lu min\n", i == pos ? '>' : ' ', i + 1,
+                   patterns[i].name, (unsigned long)(patterns[i].seconds / 60));
+        }
+    }
+};
+
+static Canvas* canvas = nullptr;
+static IndoorAnimator* show_ = nullptr;
+static std::vector<Animation*> keep;
+
+/// @brief Adds a pattern to the loop, fading in from what came before.
+static void add(Animation* a, const char* name, uint32_t minutes) {
+    a->setName(name);
+    CrossFade* f = new CrossFade(a, FADE_MS);
+    keep.push_back(a);
+    keep.push_back(f);
+    show_->addPattern(f, name, minutes * 60);
+}
+
+static void setBrightness(int b) {
+    b = b < 1 ? 1 : (b > 255 ? 255 : b);
+    canvas->setBrightness((uint8_t)b);
+    printf("Brightness %d of 255 (until a reboot)\n", b);
+}
+
+static void printDithering() {
+    Renderer* r = canvas->getRenderer();
+    if (!r->getDithering()) {
+        printf("Dithering off\n");
+    } else if (r->getDitherMin() > 0) {
+        printf("Dithering on, except channels under %d\n", r->getDitherMin());
+    } else {
+        printf("Dithering on, every channel\n");
+    }
+}
+
+/// @brief Steps through: dithering with the minimum, everything, off.
+static void cycleDithering() {
+    Renderer* r = canvas->getRenderer();
+    if (!r->getDithering()) {
+        r->setDithering(true);
+        r->setDitherMin(DITHER_MIN);
+    } else if (r->getDitherMin() > 0) {
+        r->setDitherMin(0);
+    } else {
+        r->setDithering(false);
+    }
+    printDithering();
+}
+
+static void printStatus() {
+    uint64_t in = show_->usIntoPattern() / 1000000;
+    uint64_t up = time_us_64() / 1000000;
+    printf("Indoor tree: %d %s %llu:%02llu", show_->current() + 1,
+           show_->name(show_->current()), (unsigned long long)(in / 60),
+           (unsigned long long)(in % 60));
+    if (show_->isHeld()) {
+        printf(" [HELD: N to go on]");
+    } else {
+        printf("/%lu:00", (unsigned long)(show_->patternSeconds() / 60));
+    }
+    printf(" (%d of %d) | brightness %d | up %llu:%02llu:%02llu\n",
+           show_->current() + 1, show_->count(), canvas->getBrightness(),
+           (unsigned long long)(up / 3600), (unsigned long long)(up / 60 % 60),
+           (unsigned long long)(up % 60));
+    TimeStatus ts = TimeService::status();
+    const char* host = TimeService::hostName();
+    printf("      WiFi: %s%s%s%s\n",
+           !ts.radioOk ? "no radio"
+           : ts.wifiUp ? "up"
+                       : "down",
+           host[0] ? " (" : "", host, host[0] ? ".local)" : "");
+    printDithering();
+    printf("      Build: %s\n", ShowDirector::buildVersion());
+    TimeService::printHealth();
+}
+
+static void printHelp() {
+    printf(
+        "Indoor tree commands (type one and press Enter; + and - work at "
+        "once), build %s:\n"
+        "  S      status: the pattern, brightness, WiFi, build\n"
+        "  J      skip to the next pattern\n"
+        "  K      back to the previous pattern\n"
+        "  G n    go to pattern n and stay on it\n"
+        "  N      carry on round the loop\n"
+        "  P      list the patterns\n"
+        "  + / -  brightness up / down by %d\n"
+        "  B n    brightness n (1-255; boots at %d)\n"
+        "  D      dithering: low channels not dithered (boot) / all / off\n"
+        "  L      the log (survives a reboot)\n"
+        "  ?      this list\n",
+        ShowDirector::buildVersion(), BRIGHTNESS_STEP, BRIGHTNESS);
+}
+
+/// @brief Runs one command line, from the serial port or the network.
+static void command(const char* line) {
+    while (*line == ' ') {
+        line++;
+    }
+    char c = *line;
+    if (c == 0) {
+        return;
+    }
+    const char* arg = line + 1;
+    while (*arg == ' ') {
+        arg++;
+    }
+    bool hasArg = *arg >= '0' && *arg <= '9';
+    int n = hasArg ? atoi(arg) : 0;
+    switch (c) {
+        case 'S':
+        case 's':
+            printStatus();
+            break;
+        case 'J':
+        case 'j':
+            show_->skip(1);
+            break;
+        case 'K':
+        case 'k':
+            show_->skip(-1);
+            break;
+        case 'G':
+        case 'g':
+            if (!hasArg || n < 1 || n > show_->count()) {
+                printf("G wants a pattern number, 1-%d (P lists them)\n",
+                       show_->count());
+            } else {
+                show_->hold(n - 1);
+                printf("Held on %d: N to go on round the loop\n", n);
+            }
+            break;
+        case 'N':
+        case 'n':
+            show_->carryOn();
+            printf("Going on round the loop\n");
+            break;
+        case 'P':
+        case 'p':
+            show_->list();
+            break;
+        case '+':
+        case '=':
+            setBrightness(canvas->getBrightness() + BRIGHTNESS_STEP);
+            break;
+        case '-':
+        case '_':
+            setBrightness(canvas->getBrightness() - BRIGHTNESS_STEP);
+            break;
+        case 'B':
+        case 'b':
+            if (hasArg) {
+                setBrightness(n);
+            } else {
+                printf("Brightness %d of 255\n", canvas->getBrightness());
+            }
+            break;
+        case 'D':
+        case 'd':
+            cycleDithering();
+            break;
+        case 'L':
+        case 'l':
+            ShowLog::dump();
+            break;
+        case '?':
+        case 'H':
+        case 'h':
+            printHelp();
+            break;
+        default:
+            printf("Don't know '%s'; ? lists the commands\n", line);
+            break;
+    }
+}
+
+//
+// The phone page (http://indoortree.local/): a button per pattern, built
+// from the list once it's made, plus next/back, brightness and status. Each
+// button sends a command (GET /cmd?c=J) and shows what it printed.
+static char webPage[4096];
+
+static void buildWebPage() {
+    int n = snprintf(webPage, sizeof webPage, "%s",
+        "<!DOCTYPE html><html><head><meta charset=utf-8>"
+        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<title>Indoor tree</title><style>"
+        "body{font-family:-apple-system,system-ui,sans-serif;margin:16px;"
+        "background:#1b120c;color:#f6e7cf}"
+        "h1{font-size:1.3em;margin:0 0 12px;color:#ffcf7a}"
+        ".row{display:flex;gap:8px;margin-bottom:8px}"
+        "button{flex:1;font-size:1.05em;padding:14px 6px;border:0;"
+        "border-radius:10px;background:#3a2617;color:#f6e7cf}"
+        "button:active{background:#6b4423}"
+        ".p button{display:block;width:100%;margin-bottom:6px;text-align:left;"
+        "padding:12px 14px}"
+        "pre{white-space:pre-wrap;font-size:.85em;background:#120c08;"
+        "padding:10px;border-radius:8px;min-height:3em}"
+        "</style></head><body><h1>&#127876; Indoor tree</h1>"
+        "<div class=row><button onclick=\"c('K')\">&#9664; Back</button>"
+        "<button onclick=\"c('J')\">Next &#9654;</button></div>"
+        "<div class=row><button onclick=\"c('-')\">Dimmer</button>"
+        "<button onclick=\"c('+')\">Brighter</button></div>"
+        "<div class=row><button onclick=\"c('N')\">Go round the loop</button>"
+        "<button onclick=\"c('S')\">Status</button></div>"
+        "<pre id=o></pre><div class=p>");
+    for (int i = 0; i < show_->count() && n < (int)sizeof webPage - 200; i++) {
+        n += snprintf(webPage + n, sizeof webPage - n,
+                      "<button onclick=\"c('G %d')\">%d. %s</button>", i + 1,
+                      i + 1, show_->name(i));
+    }
+    snprintf(webPage + n, sizeof webPage - n, "%s",
+        "</div><script>"
+        "function c(x){fetch('/cmd?c='+encodeURIComponent(x))"
+        ".then(r=>r.text()).then(t=>{if(x!='S')return fetch('/cmd?c=S')"
+        ".then(r=>r.text()).then(s=>t+s);return t})"
+        ".then(t=>{document.getElementById('o').textContent=t})"
+        ".catch(e=>{document.getElementById('o').textContent='No answer: '+e})}"
+        "c('S')</script></body></html>");
+}
+
+static char line[48];
+static int lineLen = 0;
+
+/// @brief Commands from the network (at most one a frame) and the serial
+/// port, without blocking.
+static void poll() {
+    char cmd[sizeof line];
+    if (RemoteCommands::take(cmd, sizeof cmd)) {
+        command(cmd);
+        RemoteCommands::done();
+    }
+    while (true) {
+        int c = getchar_timeout_us(0);
+        if (c == PICO_ERROR_TIMEOUT || c < 0) {
+            return;
+        }
+        if (lineLen == 0 && (c == '+' || c == '=' || c == '-' || c == '_')) {
+            char one[2] = {(char)c, 0};
+            command(one);
+            continue;
+        }
+        if (c == '\r' || c == '\n') {
+            line[lineLen] = 0;
+            command(line);
+            lineLen = 0;
+        } else if ((c == '\b' || c == 127) && lineLen > 0) {
+            lineLen--;
+        } else if (lineLen < (int)sizeof(line) - 1 && c >= ' ' && c < 127) {
+            line[lineLen++] = (char)c;
+        }
+    }
+}
+
+int main() {
+    stdio_init_all();
+    sleep_ms(2000);
+    printf("ShowIndoorTree: %d strands on GP%d-GP%d, %d pixels each\n",
+           NUM_STRANDS, START_PIN, START_PIN + NUM_STRANDS - 1, STRAND_LEN);
+
+    //
+    // Core 1 first, as in every show firmware: it sets the radio up and
+    // claims its PIO state machine before the LEDs claim theirs.
+    TimeService::start();
+
+    canvas = new Canvas(STRAND_LEN);
+    for (int i = 0; i < NUM_STRANDS; i++) {
+        Strip* s = new Strip(START_PIN + i, STRAND_LEN);
+        s->setColorOrder(ColorOrder::ORGB);
+        canvas->add(s);
+    }
+    //
+    // The star goes straight to the renderer rather than onto the canvas, so
+    // the tree's patterns don't draw on it; it draws itself.
+    IndoorStar* star = nullptr;
+    if (STAR_PIN >= 0) {
+        Strip* s = new Strip(STAR_PIN, IndoorStar::length());
+        s->setColorOrder(ColorOrder::ORGB);
+        canvas->getRenderer()->add(s);
+        star = new IndoorStar(s);
+    }
+    canvas->setBrightness(BRIGHTNESS);
+    canvas->setDithering(true);
+    canvas->getRenderer()->setDitherMin(DITHER_MIN);
+    canvas->setup();
+    canvas->clear();
+    canvas->show();
+
+    IndoorAnimator animator(canvas);
+    show_ = &animator;
+
+    std::vector<RGB> warm = {ClassicLights::WarmWhite};
+    const std::vector<RGB>& multi = ClassicLights::Multicolor;
+    std::vector<RGB> redGreen = {RGB(255, 18, 0), RGB(0, 170, 25)};
+
+    add(new ClassicLights(canvas, warm), "Warm white", 5);
+    add(new ClassicLights(canvas, warm, ClassicMode::TWINKLE), "Warm twinkle",
+        3);
+    add(new ClassicLights(canvas, multi), "Multicolor", 5);
+    add(new ClassicLights(canvas, multi, ClassicMode::TWINKLE),
+        "Multi twinkle", 3);
+    add(new ClassicLights(canvas, multi, ClassicMode::SLO_GLO), "Slo-glo", 2);
+    add(new Starlight(canvas, RGB(213, 150, 20), RGB(255, 240, 200), 15),
+        "Starlight", 3);
+    add(new ClassicLights(canvas, multi, ClassicMode::IN_WAVES), "In waves",
+        2);
+    //
+    // Old C9s twinkling, slow, with the string resting at a dim warm glow
+    // rather than going dark.
+    TwinkleFox* c9 = new TwinkleFox(canvas, 2, 6, 600);
+    c9->addPalette(RetroC9Palette);
+    c9->setBackground(RGB(12, 5, 1));
+    add(c9, "C9 twinkle", 3);
+    //
+    // Quicker and deeper than SLOW_CHASE's default, which on a tree reads as
+    // fading rather than moving: the lit bulbs step along every half second.
+    ClassicLights* chase =
+        new ClassicLights(canvas, redGreen, ClassicMode::SLOW_CHASE);
+    chase->setPeriodMs(2000);
+    chase->setFloor(8);
+    add(chase, "Red-green chase", 2);
+
+    TwinkleFox* fairy = new TwinkleFox(canvas, 2, 7, 600);
+    fairy->addPalette(FairyLightPalette);
+    add(fairy, "Fairy lights", 3);
+
+    buildWebPage();
+    RemoteCommands::setWebPage(webPage);
+
+    if (star != nullptr) {
+        printf("Star on GP%d: %d pixels on the strand, %d showing\n", STAR_PIN,
+               IndoorStar::length(), (int)star->getPixels().size());
+    }
+    printHelp();
+
+    animator.init();
+    while (true) {
+        //
+        // Draw the star first, so it goes out with the tree's next frame.
+        if (star != nullptr) {
+            star->draw(time_us_64());
+        }
+        animator.step();
+        //
+        // The self heal and core 1's log, as ShowDirector::update does it.
+        TimeService::noteFrame();
+        poll();
+        if (animator.getFrameCount() % 24000 == 0) {
+            animator.printStats();
+        }
+    }
+}
