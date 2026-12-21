@@ -229,6 +229,29 @@ USB. Serial and network commands: `?` help, `S` status, `J`/`K` next/back,
 `NUM_STRANDS`, `STRAND_LEN`, `START_PIN`, `STAR_PIN` (-1 for no star),
 `BRIGHTNESS`.
 
+## The house string (budget board)
+
+`ShowHouseString` (ShowHouseString.cpp) runs a string of 50 bulb pixels in
+the house on a budget board, string on J2 output 1 (GP0). Classic Christmas
+patterns taking turns, about half an hour round: steady multicolor, twinkles,
+slo-glo, Starlight, C9 twinkle, and chases that step a bulb at a time like an
+old flasher (show/BulbChase: red-green chase, candy cane, Christmas color
+wipe, multicolor crawl, gold marquee, red-green flash).
+
+```sh
+cmake --preset budget-board          # -> build-bb/
+ninja -C build-bb ShowHouseString
+picotool load -f -x build-bb/ShowHouseString.uf2
+```
+
+Same commands as the indoor tree (`?`, `S`, `J`/`K`, `G n`, `N`, `P`, `+`/`-`,
+`B n`, `D`, `L`), plus `O`, the color check: bulbs go red, green, blue, dark,
+dark from the controller end; `O` again tries the next color order, and
+status says which `-DCOLOR_ORDER=` to build in (default `ORGB`). With WiFi
+secrets: http://housestring.local/, `nc housestring.local 4244`,
+`show/cmd.py next house`. Settings: `NUM_BULBS` (50), `DATA_PIN` (GP0 on the
+budget board, GP2 on a bare Pico 2 W), `COLOR_ORDER`, `BRIGHTNESS` (64).
+
 ## New Year's Eve countdown
 
 New Year's Eve is part of the show (`ShowTree`), so there's nothing to load
