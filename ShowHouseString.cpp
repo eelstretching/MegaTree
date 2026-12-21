@@ -636,6 +636,19 @@ int main() {
     wipe->setHoldSteps(15);   // 20 s filling, 3 s resting full
     add(wipe, "Christmas wipe", 2);
 
+    //
+    // The wipe with the next color already on its way while the last is
+    // still filling (Steve): bands of 30 bulbs each of red, green and warm
+    // white gliding along a bulb every 250 ms, so a new color sets out from
+    // the controller every 7.5 s.
+    std::vector<RGB> bands;
+    for (const RGB& c : {red, green, warmWhite}) {
+        bands.insert(bands.end(), 30, c);
+    }
+    BulbChase* wipe2 = new BulbChase(canvas, bands, ChaseMode::CRAWL, 250);
+    wipe2->setSoftness(255);
+    add(wipe2, "Christmas wipe 2", 2);
+
     add(new Starlight(canvas, RGB(213, 150, 20), RGB(255, 240, 200), 4),
         "Starlight", 3);
 
