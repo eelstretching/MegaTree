@@ -31,6 +31,7 @@
 // PicoLEDs' IndoorTree was.
 //
 // Commands (type one and press Enter; + and - work at once): ? lists them.
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -150,6 +151,62 @@ class SpiralCanvas : public Canvas {
         for (RGB& p : pixels) {
             p = color;
         }
+    }
+};
+
+
+/// @brief Soft swells of light gliding along the spiral over a resting
+/// glow: evenly spaced, each a slow rise and a long fade behind it, so they
+/// read as lights rising up the tree (or, run backwards, drifting down).
+/// Goes by the clock, a fraction of a pixel at a time, so it never ticks.
+class SpiralGlow : public Animation {
+    RGB base;
+    RGB glow;
+    float spacing;  // pixels from one swell to the next
+    float head;     // pixels from dark to the brightest point
+    float tail;     // pixels it fades over behind that
+    float speed;    // pixels a second; negative goes down the tree
+
+   public:
+    SpiralGlow(Canvas* canvas, RGB base, RGB glow, float spacing, float head,
+               float tail, float speed)
+        : Animation(canvas, nullptr, 0),
+          base(base),
+          glow(glow),
+          spacing(spacing),
+          head(head),
+          tail(tail),
+          speed(speed) {}
+
+    bool step() override {
+        aw.start();
+        float moved = speed * (float)(elapsedUs() / 1000) / 1000.0f;
+        int w = canvas->getWidth();
+        uint16_t prng16 = 4242;
+        for (int i = 0; i < w; i++) {
+            //
+            // How far behind the nearest swell's peak this pixel is, along
+            // the way it's going.
+            float d = speed >= 0 ? moved - (float)i : (float)i - (w - 1 + moved);
+            d = fmodf(d, spacing);
+            if (d < 0) {
+                d += spacing;
+            }
+            float level = 0;
+            if (d < tail) {
+                float f = 1.0f - d / tail;
+                level = f * f;  // a long, soft fade behind the peak
+            } else if (d > spacing - head) {
+                float f = (d - (spacing - head)) / head;
+                level = f * f * (3 - 2 * f);  // a smooth rise ahead of it
+            }
+            prng16 = (uint16_t)(prng16 * 2053) + 1384;
+            uint8_t own = 200 + ((prng16 >> 8) % 56);
+            RGB c = base.lerp8(glow, (uint8_t)(level * 255));
+            canvas->set(i, 0, ClassicLights::dimBulb(c, own));
+        }
+        aw.finish();
+        return true;
     }
 };
 
@@ -639,9 +696,44 @@ int main() {
     climb->setSoftness(255);
     add(new OnSpiral(canvas, spiral, climb), "Spiral up", 3);
 
+    //
+    // Gold swells rising up the tree over a low ember glow: four on the
+    // tree at once, each a minute and a half from bottom to top.
+    add(new OnSpiral(canvas, spiral,
+                     new SpiralGlow(spiral, RGB(40, 14, 2), RGB(255, 150, 20),
+                                    300, 90, 150, 13)),
+        "Gold rising", 3);
+
     TwinkleFox* fairy = new TwinkleFox(canvas, 2, 7, 600);
     fairy->addPalette(FairyLightPalette);
     add(fairy, "Fairy lights", 3);
+
+    //
+    // A candy cane wound round the tree: red and white stripes of 8
+    // pixels, turning slowly upward, each pixel a long glow into the next.
+    std::vector<RGB> cane(8, RGB(255, 18, 0));
+    cane.insert(cane.end(), 8, RGB(255, 190, 120));
+    BulbChase* caneChase = new BulbChase(spiral, cane, ChaseMode::CRAWL, 500);
+    caneChase->setSoftness(255);
+    add(new OnSpiral(canvas, spiral, caneChase), "Candy cane", 3);
+
+    //
+    // The tree filling with each color from the bottom up, a minute to the
+    // top, resting full for 4 s before the next color climbs over it.
+    BulbChase* fill = new BulbChase(
+        spiral, {RGB(255, 18, 0), RGB(0, 170, 25), warmWhite, RGB(255, 130, 10)},
+        ChaseMode::WIPE, 50);
+    fill->setSoftness(255);
+    fill->setHoldSteps(80);
+    add(new OnSpiral(canvas, spiral, fill), "Christmas fill", 3);
+
+    //
+    // Snow drifting down the tree: soft white flakes with long tails over
+    // a deep blue night, three at a time, two minutes top to bottom.
+    add(new OnSpiral(canvas, spiral,
+                     new SpiralGlow(spiral, RGB(0, 6, 30), RGB(200, 220, 255),
+                                    400, 30, 160, -10)),
+        "Drifting snow", 3);
 
     BulbChase* descend = new BulbChase(spiral, bands, ChaseMode::CRAWL, 150);
     descend->setSoftness(255);
