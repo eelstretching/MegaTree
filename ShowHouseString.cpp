@@ -555,7 +555,7 @@ int main() {
     BulbChase* wipe = new BulbChase(canvas, {red, green, warmWhite},
                                     ChaseMode::WIPE, 200);
     wipe->setSoftness(255);   // each bulb glows on as the fill reaches it
-    wipe->setHoldSteps(60);   // 20 s filling, 12 s resting full
+    wipe->setHoldSteps(15);   // 20 s filling, 3 s resting full
     add(wipe, "Christmas wipe", 2);
 
     add(new Starlight(canvas, RGB(213, 150, 20), RGB(255, 240, 200), 4),
