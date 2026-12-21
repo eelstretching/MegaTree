@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "Animator.h"
+#include "BulbChase.h"
 #include "Canvas.h"
 #include "ClassicLights.h"
 #include "HolidayPalettes.h"
@@ -97,9 +98,107 @@ using namespace show;
 #define DITHER_MIN 4
 #endif
 //
+// The three strands climb the tree one above the other, strand 1 on top,
+// each starting (pixel 0, the end nearest the controller) at the bottom of
+// its section and spiraling up (Steve 2026-12-21). So going up the tree is
+// the last strand from pixel 0 to its end, then the one above it, and so on:
+// one spiral of NUM_STRANDS x STRAND_LEN pixels, which the spiral chases run
+// along. SPIRAL_FLIP has bit k set if strand k+1 runs the other way (pixel 0
+// at the top of its section); F n tries it on the tree without a rebuild, and
+// O shows each strand's ends to check.
+#ifndef SPIRAL_FLIP
+#define SPIRAL_FLIP 0
+#endif
+#define SPIRAL_LEN (NUM_STRANDS * STRAND_LEN)
+//
 // How long each pattern fades in from the one before.
 #define FADE_MS 4000
 #define FPS 40
+
+
+static Canvas* canvas = nullptr;
+static uint32_t spiralFlip = SPIRAL_FLIP;
+
+/// @brief The canvas pixel at position i up the spiral, from the bottom.
+static void spiralPixel(int i, int& x, int& y) {
+    int section = i / STRAND_LEN;   // 0 is the bottom strand
+    int j = i % STRAND_LEN;         // how far up that strand's section
+    y = NUM_STRANDS - 1 - section;  // strand 1 (row 0) is on top
+    x = (spiralFlip >> y) & 1 ? STRAND_LEN - 1 - j : j;
+}
+
+/// @brief One row of pixels in RAM, the whole spiral bottom to top, for an
+/// animation to draw along before it's laid onto the strands.
+class SpiralCanvas : public Canvas {
+    std::vector<RGB> pixels;
+
+   public:
+    SpiralCanvas() : Canvas(SPIRAL_LEN), pixels(SPIRAL_LEN) {}
+    uint getHeight() override { return 1; }
+    bool set(int x, int y, const RGB& color) override {
+        if (x < 0 || y != 0 || x >= SPIRAL_LEN) {
+            return false;
+        }
+        pixels[x] = color;
+        return true;
+    }
+    const RGB& get(uint x, uint y) override {
+        static const RGB black(0, 0, 0);
+        return y == 0 && x < (uint)SPIRAL_LEN ? pixels[x] : black;
+    }
+    void fill(const RGB& color) override {
+        for (RGB& p : pixels) {
+            p = color;
+        }
+    }
+};
+
+/// @brief Runs an animation along the spiral, then lays it on the tree.
+class OnSpiral : public Animation {
+    SpiralCanvas* spiral;
+    Animation* inner;
+
+   public:
+    OnSpiral(Canvas* canvas, SpiralCanvas* spiral, Animation* inner)
+        : Animation(canvas, nullptr, 0), spiral(spiral), inner(inner) {}
+
+    int getFPS() override { return inner->getFPS(); }
+    void startClock(uint64_t now) override {
+        Animation::startClock(now);
+        inner->startClock(now);
+    }
+    void setFrameTime(uint64_t now) override {
+        Animation::setFrameTime(now);
+        inner->setFrameTime(now);
+    }
+    void init() override { inner->init(); }
+    void finish() override { inner->finish(); }
+    bool step() override {
+        bool more = inner->step();
+        for (int i = 0; i < SPIRAL_LEN; i++) {
+            int x, y;
+            spiralPixel(i, x, y);
+            canvas->set(x, y, spiral->get(i, 0));
+        }
+        return more;
+    }
+};
+
+//
+// O: each strand's ends, to check which way it runs: green at pixel 0 (the
+// controller end), red at the far end, both 20 pixels, the rest dark. With
+// the strands right, every section is green at the bottom and red at the top.
+static bool checking = false;
+
+static void drawCheck() {
+    canvas->clear();
+    for (int y = 0; y < NUM_STRANDS; y++) {
+        for (int k = 0; k < 20; k++) {
+            canvas->set(k, y, RGB(0, 170, 25));
+            canvas->set(STRAND_LEN - 1 - k, y, RGB(255, 18, 0));
+        }
+    }
+}
 
 /// @brief One pattern in the loop.
 struct Pattern {
@@ -183,7 +282,6 @@ class IndoorAnimator : public Animator {
     }
 };
 
-static Canvas* canvas = nullptr;
 static IndoorAnimator* show_ = nullptr;
 static std::vector<Animation*> keep;
 
@@ -267,6 +365,9 @@ static void printHelp() {
         "  + / -  brightness up / down by %d\n"
         "  B n    brightness n (1-255; boots at %d)\n"
         "  D      dithering: low channels not dithered (boot) / all / off\n"
+        "  O      check the strands: green at each one's controller end, red\n"
+        "         at the far end (should be green at the bottom); O again ends\n"
+        "  F n    flip strand n's direction up the spiral (until a reboot)\n"
         "  L      the log (survives a reboot)\n"
         "  ?      this list\n",
         ShowDirector::buildVersion(), BRIGHTNESS_STEP, BRIGHTNESS);
@@ -333,6 +434,26 @@ static void command(const char* line) {
                 setBrightness(n);
             } else {
                 printf("Brightness %d of 255\n", canvas->getBrightness());
+            }
+            break;
+        case 'O':
+        case 'o':
+            checking = !checking;
+            printf(checking ? "Checking: green = pixel 0 end, red = far end. "
+                              "O to go back to the show\n"
+                            : "Back to the show\n");
+            break;
+        case 'F':
+        case 'f':
+            if (!hasArg || n < 1 || n > NUM_STRANDS) {
+                printf("F wants a strand number, 1-%d\n", NUM_STRANDS);
+            } else {
+                spiralFlip ^= 1u << (n - 1);
+                printf("Strand %d now has pixel 0 at the %s of its section "
+                       "(until a reboot; build with -DSPIRAL_FLIP=%lu to "
+                       "keep it)\n",
+                       n, (spiralFlip >> (n - 1)) & 1 ? "top" : "bottom",
+                       (unsigned long)spiralFlip);
             }
             break;
         case 'D':
@@ -501,9 +622,31 @@ int main() {
     chase->setFloor(8);
     add(chase, "Red-green chase", 2);
 
+    //
+    // Christmas bands climbing the tree along the spiral, then coming back
+    // down: red, green and warm white, 40 pixels each, gliding a pixel every
+    // 150 ms, each pixel glowing from one color to the next over the whole
+    // step (the house string's Christmas wipe 2, scaled for 1,200 seed
+    // pixels). A band takes three minutes to climb the tree, and a new
+    // color sets out every 6 s.
+    const RGB warmWhite = ClassicLights::WarmWhite;
+    std::vector<RGB> bands;
+    for (const RGB& c : {redGreen[0], redGreen[1], warmWhite}) {
+        bands.insert(bands.end(), 40, c);
+    }
+    SpiralCanvas* spiral = new SpiralCanvas();
+    BulbChase* climb = new BulbChase(spiral, bands, ChaseMode::CRAWL, 150);
+    climb->setSoftness(255);
+    add(new OnSpiral(canvas, spiral, climb), "Spiral up", 3);
+
     TwinkleFox* fairy = new TwinkleFox(canvas, 2, 7, 600);
     fairy->addPalette(FairyLightPalette);
     add(fairy, "Fairy lights", 3);
+
+    BulbChase* descend = new BulbChase(spiral, bands, ChaseMode::CRAWL, 150);
+    descend->setSoftness(255);
+    descend->setReverse(true);
+    add(new OnSpiral(canvas, spiral, descend), "Spiral down", 3);
 
     buildWebPage();
     RemoteCommands::setWebPage(webPage);
@@ -521,7 +664,13 @@ int main() {
         if (star != nullptr) {
             star->draw(time_us_64());
         }
-        animator.step();
+        if (checking) {
+            drawCheck();
+            canvas->show();
+            sleep_ms(1000 / FPS);
+        } else {
+            animator.step();
+        }
         //
         // The self heal and core 1's log, as ShowDirector::update does it.
         TimeService::noteFrame();

@@ -188,7 +188,7 @@ if(PICO_CYW43_SUPPORTED)
 
     # The indoor tree: a real tree in the living room, 3 strands of 400 on
     # the budget board, old-fashioned bulb looks, commands over WiFi.
-    add_executable(ShowIndoorTree ShowIndoorTree.cpp)
+    add_executable(ShowIndoorTree ShowIndoorTree.cpp show/src/BulbChase.cpp)
     pico_set_program_name(ShowIndoorTree "ShowIndoorTree")
     pico_set_program_version(ShowIndoorTree "0.1")
     pico_enable_stdio_uart(ShowIndoorTree 1)
