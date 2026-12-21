@@ -141,6 +141,9 @@ class ShowDirector {
     char line[32];
     int lineLen = 0;
 
+    // serveWebPage served a page (for the help).
+    bool servesWebPage = false;
+
     // The playlist (setPlaylist): the list, when it started on this board's
     // own timer, which entry is playing, and the entry held by G (-1 for
     // none) since when.
@@ -414,6 +417,17 @@ class ShowDirector {
 
     /// @brief Prints the commands.
     void printHelp();
+
+    /// @brief Serves a phone page of buttons for this prop's commands on
+    /// http://<prop>.local/ (RemoteCommands::setWebPage): back in step,
+    /// status, stay on, a button per scene, and the specials this prop has
+    /// (Santa, the menorah, Santa's face, Snake and Tetris, rainbow Leap, the
+    /// New Year's countdown). Call once the animator has set the prop up
+    /// (its set...() calls turn the specials on), after TimeService::start
+    /// is fine. Show-schedule props only (not a playlist); WiFi builds only,
+    /// otherwise it does nothing.
+    /// @param title the page's heading, e.g. "MegaTree"
+    void serveWebPage(const char* title);
 
     /// @brief The git commit this firmware was built from (git describe
     /// --always --dirty), e.g. "dd34a63" or "dd34a63-dirty".
