@@ -231,7 +231,7 @@ USB. Serial and network commands: `?` help, `S` status, `J`/`K` next/back,
 
 ## The house string (budget board)
 
-`ShowHouseString` (ShowHouseString.cpp) runs a string of 50 bulb pixels in
+`ShowHouseString` (ShowHouseString.cpp) runs a string of 100 bulb pixels in
 the house on a budget board, string on J2 output 1 (GP0). Classic Christmas
 patterns taking turns, about half an hour round: steady multicolor, twinkles,
 slo-glo, Starlight, C9 twinkle, and chases that step a bulb at a time like an
@@ -249,7 +249,7 @@ Same commands as the indoor tree (`?`, `S`, `J`/`K`, `G n`, `N`, `P`, `+`/`-`,
 dark from the controller end; `O` again tries the next color order, and
 status says which `-DCOLOR_ORDER=` to build in (default `ORGB`). With WiFi
 secrets: http://housestring.local/, `nc housestring.local 4244`,
-`show/cmd.py next house`. Settings: `NUM_BULBS` (50), `DATA_PIN` (GP0 on the
+`show/cmd.py next house`. Settings: `NUM_BULBS` (100), `DATA_PIN` (GP0 on the
 budget board, GP2 on a bare Pico 2 W), `COLOR_ORDER`, `BRIGHTNESS` (64).
 
 ## New Year's Eve countdown

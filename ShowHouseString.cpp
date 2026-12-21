@@ -1,5 +1,5 @@
 //
-// The house string: one string of 50 bulb pixels in the house (it was on a
+// The house string: one string of 100 bulb pixels in the house (it was on a
 // WLED controller), on the LED budget board, playing the classic Christmas
 // light patterns: steady old-fashioned multicolor, twinkles, slo-glo, the
 // gold Starlight, and proper chases in Christmas colors (red-green, candy
@@ -48,9 +48,9 @@
 using namespace show;
 
 //
-// Any of these can be overridden from CMake (-DNUM_BULBS=100 and so on).
+// Any of these can be overridden from CMake (-DNUM_BULBS=50 and so on).
 #ifndef NUM_BULBS
-#define NUM_BULBS 50
+#define NUM_BULBS 100
 #endif
 #ifndef DATA_PIN
 #ifdef LED_BUDGET_BOARD
@@ -535,7 +535,7 @@ int main() {
 
     ClassicLights* twinkle =
         new ClassicLights(canvas, multi, ClassicMode::TWINKLE);
-    twinkle->setTwinkles(8);  // 4 a second on 50 bulbs
+    twinkle->setTwinkles(8);  // 8 a second on 100 bulbs
     add(twinkle, "Multi twinkle", 3);
 
     BulbChase* cane = new BulbChase(canvas, {red, red, red, white, white, white},
@@ -545,11 +545,11 @@ int main() {
     add(new ClassicLights(canvas, multi, ClassicMode::SLO_GLO), "Slo-glo", 2);
 
     BulbChase* wipe = new BulbChase(canvas, {red, green, warmWhite},
-                                    ChaseMode::WIPE, 120);
-    wipe->setHoldSteps(25);  // 6 s filling, 3 s resting full
+                                    ChaseMode::WIPE, 80);
+    wipe->setHoldSteps(40);  // 8 s filling, 3 s resting full
     add(wipe, "Christmas wipe", 2);
 
-    add(new Starlight(canvas, RGB(213, 150, 20), RGB(255, 240, 200), 2),
+    add(new Starlight(canvas, RGB(213, 150, 20), RGB(255, 240, 200), 4),
         "Starlight", 3);
 
     add(new BulbChase(canvas, multi, ChaseMode::CRAWL, 700), "Multi crawl", 2);
