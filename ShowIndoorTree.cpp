@@ -718,13 +718,18 @@ int main() {
     add(new OnSpiral(canvas, spiral, caneChase), "Candy cane", 3);
 
     //
-    // The tree filling with each color from the bottom up, a minute to the
-    // top, resting full for 4 s before the next color climbs over it.
-    BulbChase* fill = new BulbChase(
-        spiral, {RGB(255, 18, 0), RGB(0, 170, 25), warmWhite, RGB(255, 130, 10)},
-        ChaseMode::WIPE, 50);
+    // The tree filling from the bottom with one color after another, several
+    // on their way up at once (Steve: one at a time was a long wait): bands
+    // of 200 pixels of red, green, warm white and gold climbing 33 pixels a
+    // second, so a new color sets out every 6 s and each takes 36 s to the
+    // top, six bands on the tree at a time.
+    std::vector<RGB> fillBands;
+    for (const RGB& c : {RGB(255, 18, 0), RGB(0, 170, 25), warmWhite,
+                         RGB(255, 130, 10)}) {
+        fillBands.insert(fillBands.end(), 200, c);
+    }
+    BulbChase* fill = new BulbChase(spiral, fillBands, ChaseMode::CRAWL, 30);
     fill->setSoftness(255);
-    fill->setHoldSteps(80);
     add(new OnSpiral(canvas, spiral, fill), "Christmas fill", 3);
 
     //
