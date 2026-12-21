@@ -201,7 +201,7 @@ if(PICO_CYW43_SUPPORTED)
     show_ota(ShowIndoorTree indoortree)
     pico_add_extra_outputs(ShowIndoorTree)
 
-    # The house string: 50 bulb pixels indoors on the budget board, classic
+    # The house string: 100 bulb pixels indoors on the budget board, classic
     # Christmas patterns and chases (show/BulbChase), commands over WiFi.
     add_executable(ShowHouseString ShowHouseString.cpp show/src/BulbChase.cpp)
     pico_set_program_name(ShowHouseString "ShowHouseString")
