@@ -245,7 +245,9 @@ picotool load -f -x build-bb/ShowHouseString.uf2
 ```
 
 Same commands as the indoor tree (`?`, `S`, `J`/`K`, `G n`, `N`, `P`, `+`/`-`,
-`B n`, `D`, `L`), plus `O`, the color check: bulbs go red, green, blue, dark,
+`B n`, `D`, `L`), plus `X`/`W` (lights off/on until the schedule next
+changes; with WiFi it's on 4:30-11 pm by NTP, and always on until it knows
+the time; `-DON_MINUTE=`/`-DOFF_MINUTE=` minutes after midnight), and `O`, the color check: bulbs go red, green, blue, dark,
 dark from the controller end; `O` again tries the next color order, and
 status says which `-DCOLOR_ORDER=` to build in (default `ORGB`). With WiFi
 secrets: http://housestring.local/, `nc housestring.local 4244`,
