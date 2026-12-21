@@ -48,6 +48,7 @@
 #include "ShowLog.h"
 #include "ShowRemote.h"
 #include "ShowTime.h"
+#include "Sprinkle.h"
 #include "Starlight.h"
 #include "Strip.h"
 #include "TwinkleFox.h"
@@ -704,9 +705,14 @@ int main() {
                                     300, 90, 150, 13)),
         "Gold rising", 3);
 
+    //
+    // Fairy lights, with a few purple glints among them (Steve 2026-12-21;
+    // the show's Sprinkle, as in the trees' Hearth): 4 a second over the
+    // whole tree.
     TwinkleFox* fairy = new TwinkleFox(canvas, 2, 7, 600);
     fairy->addPalette(FairyLightPalette);
-    add(fairy, "Fairy lights", 3);
+    add(new Sprinkle(canvas, fairy, RGB(150, 0, 255), 4), "Fairy lights", 3);
+    keep.push_back(fairy);
 
     //
     // A candy cane wound round the tree: red and white stripes of 8
