@@ -49,8 +49,12 @@
 #define LWIP_NETIF_EXT_STATUS_CALLBACK 1
 #define MDNS_RESP_USENETIF_EXTCALLBACK 1
 #define MEMP_NUM_SYS_TIMEOUT (LWIP_NUM_SYS_TIMEOUT_INTERNAL + 8)
-// NTP, DNS, mDNS and the reel cues (show/reel.py) each want a UDP pcb.
-#define MEMP_NUM_UDP_PCB 6
+// NTP, DNS, mDNS, the reel cues (show/reel.py) and the Alexa bridge's SSDP
+// each want a UDP pcb.
+#define MEMP_NUM_UDP_PCB 8
+// The command socket and up to three web connections (an Echo opens more
+// than one), with closed ones waiting out TIME_WAIT.
+#define MEMP_NUM_TCP_PCB 8
 
 #ifndef NDEBUG
 #define LWIP_DEBUG 1

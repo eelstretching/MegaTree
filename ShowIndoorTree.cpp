@@ -20,6 +20,11 @@
 //     nc indoortree.local 4244
 //     show/cmd.py next indoor
 //
+// and answers an Amazon Echo as a Philips Hue light called "Christmas tree"
+// (-DALEXA_NAME="..." to change it), as WLED does: say "Alexa, discover
+// devices" once, then "Alexa, turn off the Christmas tree", or "set the
+// Christmas tree to 20 percent" (percent of full brightness, 255).
+//
 // and gets the show's self heal (a hung core 1 reboots the board) and log
 // that survives a reboot (L). No OTA: the Pico 2 W hasn't the processor
 // board's flash layout, and the tree is next to a laptop anyway.
@@ -91,6 +96,11 @@ using namespace show;
 #define BRIGHTNESS 40
 #endif
 #define BRIGHTNESS_STEP 8
+//
+// What Alexa calls the tree.
+#ifndef ALEXA_NAME
+#define ALEXA_NAME "Christmas tree"
+#endif
 //
 // Dithering keeps slow fades smooth at low brightness, but a channel worth
 // less than a step or two (the green in a dim red bulb) blinks instead, so
@@ -247,6 +257,9 @@ class OnSpiral : public Animation {
 // controller end), red at the far end, both 20 pixels, the rest dark. With
 // the strands right, every section is green at the bottom and red at the top.
 static bool checking = false;
+//
+// X / W (and Alexa): the lights off or on, until a reboot.
+static bool lightsOn = true;
 
 static void drawCheck() {
     canvas->clear();
@@ -413,6 +426,8 @@ static void printStatus() {
                        : "down",
            host[0] ? " (" : "", host, host[0] ? ".local)" : "");
     printDithering();
+    printf("      Lights %s (X / W, or Alexa: \"%s\")\n",
+           lightsOn ? "ON" : "OFF", ALEXA_NAME);
     printf("      Build: %s\n", ShowDirector::buildVersion());
     TimeService::printHealth();
 }
@@ -430,6 +445,7 @@ static void printHelp() {
         "  + / -  brightness up / down by %d\n"
         "  B n    brightness n (1-255; boots at %d)\n"
         "  D      dithering: low channels not dithered (boot) / all / off\n"
+        "  X / W  lights off / on (until a reboot; Alexa does these too)\n"
         "  V n    purple glints a second in Fairy lights (0-12, boots at 4)\n"
         "  U n    blue glints a second in Fairy lights (0-12, boots at 4)\n"
         "  O      check the strands: green at each one's controller end, red\n"
@@ -545,6 +561,21 @@ static void command(const char* line) {
         case 'd':
             cycleDithering();
             break;
+        case 'X':
+        case 'x':
+            lightsOn = false;
+            printf("Lights off (W turns them back on)\n");
+            break;
+        case 'W':
+        case 'w':
+            if (!lightsOn) {
+                lightsOn = true;
+                //
+                // Fade back in from black where the loop left off.
+                show_->go(show_->current());
+            }
+            printf("Lights on\n");
+            break;
         case 'L':
         case 'l':
             ShowLog::dump();
@@ -588,6 +619,8 @@ static void buildWebPage() {
         "<button onclick=\"c('J')\">Next &#9654;</button></div>"
         "<div class=row><button onclick=\"c('-')\">Dimmer</button>"
         "<button onclick=\"c('+')\">Brighter</button></div>"
+        "<div class=row><button onclick=\"c('X')\">Lights off</button>"
+        "<button onclick=\"c('W')\">Lights on</button></div>"
         "<div class=row><button onclick=\"c('N')\">Go round the loop</button>"
         "<button onclick=\"c('S')\">Status</button></div>"
         "<pre id=o></pre><div class=p>");
@@ -617,6 +650,16 @@ static void poll() {
         command(cmd);
         RemoteCommands::done();
     }
+    AlexaAsk ask;
+    if (RemoteCommands::alexaTake(ask)) {
+        if (ask.brightness > 0) {
+            setBrightness(ask.brightness);
+        }
+        if (ask.on >= 0) {
+            command(ask.on ? "W" : "X");
+        }
+    }
+    RemoteCommands::alexaState(lightsOn, canvas->getBrightness());
     while (true) {
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT || c < 0) {
@@ -660,11 +703,12 @@ int main() {
     // The star goes straight to the renderer rather than onto the canvas, so
     // the tree's patterns don't draw on it; it draws itself.
     IndoorStar* star = nullptr;
+    Strip* starStrip = nullptr;
     if (STAR_PIN >= 0) {
-        Strip* s = new Strip(STAR_PIN, IndoorStar::length());
-        s->setColorOrder(ColorOrder::ORGB);
-        canvas->getRenderer()->add(s);
-        star = new IndoorStar(s);
+        starStrip = new Strip(STAR_PIN, IndoorStar::length());
+        starStrip->setColorOrder(ColorOrder::ORGB);
+        canvas->getRenderer()->add(starStrip);
+        star = new IndoorStar(starStrip);
     }
     canvas->setBrightness(BRIGHTNESS);
     canvas->setDithering(true);
@@ -785,6 +829,7 @@ int main() {
 
     buildWebPage();
     RemoteCommands::setWebPage(webPage);
+    RemoteCommands::setAlexa(ALEXA_NAME);
 
     if (star != nullptr) {
         printf("Star on GP%d: %d pixels on the strand, %d showing\n", STAR_PIN,
@@ -797,9 +842,17 @@ int main() {
         //
         // Draw the star first, so it goes out with the tree's next frame.
         if (star != nullptr) {
-            star->draw(time_us_64());
+            if (lightsOn) {
+                star->draw(time_us_64());
+            } else {
+                starStrip->fill(RGB::Black);
+            }
         }
-        if (checking) {
+        if (!lightsOn) {
+            canvas->clear();
+            canvas->show();
+            sleep_ms(1000 / FPS);
+        } else if (checking) {
             drawCheck();
             canvas->show();
             sleep_ms(1000 / FPS);

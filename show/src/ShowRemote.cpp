@@ -2,6 +2,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ShowLog.h"
@@ -9,8 +10,11 @@
 #include "pico/stdlib.h"
 
 #if SHOW_WIFI
+#include "lwip/igmp.h"
 #include "lwip/tcp.h"
+#include "lwip/udp.h"
 #include "pico/critical_section.h"
+#include "pico/cyw43_arch.h"
 #include "pico/stdio/driver.h"
 #endif
 
@@ -355,40 +359,53 @@ static err_t accepted(void*, tcp_pcb* pcb, err_t err) {
 
 
 //
-// The web page (setWebPage): one request per connection, one connection at
-// a time. GET / is the page; GET /cmd?c=<command> runs a command through the
-// same queue as the socket and answers with what it printed.
+// The web page (setWebPage) and the Alexa bridge (setAlexa), both on port
+// 80: one request per connection, a few connections at once (an Echo opens
+// more than one while it looks the bridge over). GET / is the page; GET
+// /cmd?c=<command> runs a command through the same queue as the socket and
+// answers with what it printed. /description.xml and /api/... are the bits
+// of a Philips Hue bridge an Echo uses.
 
 // Set by core 0, maybe after core 1 is already on the WiFi.
 static const char* volatile webPage = nullptr;
+static const char* volatile alexaName = nullptr;
 static tcp_pcb* webListener = nullptr;
-static tcp_pcb* web = nullptr;
-static char webIn[512];
-static int webInLen = 0;
-static uint64_t webSinceUs = 0;
-// What's to go out: a header, then a body (the page, or the reply).
-static char webHead[160];
-static int webHeadLen = 0;
-static int webHeadSent = 0;
-static const char* webBody = nullptr;
-static int webBodyLen = 0;
-static int webBodySent = 0;
-static bool webSending = false;
-// The reply is ours until it's all handed to lwIP (copied).
-static bool webOwnsReply = false;
-// A command of ours is going round.
-static bool webWaiting = false;
+
+struct WebConn {
+    tcp_pcb* pcb;
+    char in[1024];
+    int inLen;
+    uint64_t sinceUs;
+    // What's to go out: a header, then a body (the page, the reply, or out).
+    char head[192];
+    int headLen;
+    int headSent;
+    const char* body;
+    int bodyLen;
+    int bodySent;
+    // The Alexa bridge's answers, made up for this request.
+    char out[1024];
+    bool sending;
+    // The reply is ours until it's all handed to lwIP (copied).
+    bool ownsReply;
+    // body changes once we're done with it, so lwIP must copy it.
+    bool copyBody;
+    // A command of ours is going round.
+    bool waiting;
+};
+static constexpr int kWebConns = 3;
+static WebConn conns[kWebConns];
 static bool webAborted = false;
 static constexpr uint64_t kWebTimeoutUs = 15ull * 1000000;
 
 void RemoteCommands::setWebPage(const char* html) { webPage = html; }
 
-static void webDrop(bool abort) {
-    if (web == nullptr) {
+static void webDrop(WebConn& w, bool abort) {
+    if (w.pcb == nullptr) {
         return;
     }
-    tcp_pcb* pcb = web;
-    web = nullptr;
+    tcp_pcb* pcb = w.pcb;
+    w.pcb = nullptr;
     tcp_arg(pcb, nullptr);
     tcp_recv(pcb, nullptr);
     tcp_sent(pcb, nullptr);
@@ -397,78 +414,90 @@ static void webDrop(bool abort) {
         tcp_abort(pcb);
         webAborted = true;
     }
-    webInLen = 0;
-    webSending = false;
-    if (webOwnsReply) {
-        webOwnsReply = false;
+    w.inLen = 0;
+    w.sending = false;
+    if (w.ownsReply) {
+        w.ownsReply = false;
         setStep(Step::IDLE);
     }
 }
 
 /// @brief Hands lwIP as much more of the response as it'll take; closes
 /// the connection once it's all gone.
-static void webPump() {
-    if (web == nullptr || !webSending) {
+static void webPump(WebConn& w) {
+    if (w.pcb == nullptr || !w.sending) {
         return;
     }
-    while (webHeadSent < webHeadLen) {
-        int n = webHeadLen - webHeadSent;
-        if (n > (int)tcp_sndbuf(web) ||
-            tcp_write(web, webHead + webHeadSent, (u16_t)n,
+    while (w.headSent < w.headLen) {
+        int n = w.headLen - w.headSent;
+        if (n > (int)tcp_sndbuf(w.pcb) ||
+            tcp_write(w.pcb, w.head + w.headSent, (u16_t)n,
                       TCP_WRITE_FLAG_COPY) != ERR_OK) {
-            tcp_output(web);
+            tcp_output(w.pcb);
             return;
         }
-        webHeadSent += n;
+        w.headSent += n;
     }
-    while (webBodySent < webBodyLen) {
-        int n = webBodyLen - webBodySent;
-        int room = tcp_sndbuf(web);
+    while (w.bodySent < w.bodyLen) {
+        int n = w.bodyLen - w.bodySent;
+        int room = tcp_sndbuf(w.pcb);
         n = n > room ? room : n;
         n = n > kChunk ? kChunk : n;
         //
-        // The page is a string literal, so lwIP can send it from where it
-        // is; the reply gets reused, so it's copied.
-        u8_t flags = webOwnsReply ? TCP_WRITE_FLAG_COPY : 0;
-        if (n <= 0 || tcp_write(web, webBody + webBodySent, (u16_t)n, flags) !=
+        // The page is a string literal (or built once and left alone), so
+        // lwIP can send it from where it is; the reply and out get reused,
+        // so they're copied.
+        u8_t flags = w.copyBody ? TCP_WRITE_FLAG_COPY : 0;
+        if (n <= 0 || tcp_write(w.pcb, w.body + w.bodySent, (u16_t)n, flags) !=
                           ERR_OK) {
-            tcp_output(web);
+            tcp_output(w.pcb);
             return;
         }
-        webBodySent += n;
+        w.bodySent += n;
     }
-    tcp_output(web);
-    if (webOwnsReply) {
-        webOwnsReply = false;
+    tcp_output(w.pcb);
+    if (w.ownsReply) {
+        w.ownsReply = false;
         setStep(Step::IDLE);
     }
-    webSending = false;
-    webDrop(false);
+    w.sending = false;
+    webDrop(w, false);
 }
 
-static void webRespond(int code, const char* type, const char* body, int len,
-                       bool ownsReply) {
+static void webRespond(WebConn& w, int code, const char* type,
+                       const char* body, int len, bool ownsReply = false,
+                       bool copy = false) {
     const char* status = code == 200   ? "OK"
                          : code == 404 ? "Not Found"
                          : code == 503 ? "Service Unavailable"
                                        : "Gateway Timeout";
-    webHeadLen = snprintf(webHead, sizeof webHead,
-                          "HTTP/1.0 %d %s\r\nContent-Type: %s\r\n"
-                          "Content-Length: %d\r\nCache-Control: no-store\r\n"
-                          "Connection: close\r\n\r\n",
-                          code, status, type, len);
-    webHeadSent = 0;
-    webBody = body;
-    webBodyLen = len;
-    webBodySent = 0;
-    webOwnsReply = ownsReply;
-    webSending = true;
-    webPump();
+    w.headLen = snprintf(w.head, sizeof w.head,
+                         "HTTP/1.1 %d %s\r\nContent-Type: %s\r\n"
+                         "Content-Length: %d\r\nCache-Control: no-store\r\n"
+                         "Connection: close\r\n\r\n",
+                         code, status, type, len);
+    w.headSent = 0;
+    w.body = body;
+    w.bodyLen = len;
+    w.bodySent = 0;
+    w.ownsReply = ownsReply;
+    w.copyBody = copy || ownsReply;
+    w.sending = true;
+    webPump(w);
 }
 
-static void webText(int code, const char* text) {
-    webRespond(code, "text/plain; charset=utf-8", text, (int)strlen(text),
-               false);
+static void webText(WebConn& w, int code, const char* text) {
+    webRespond(w, code, "text/plain; charset=utf-8", text, (int)strlen(text));
+}
+
+/// @brief Sends w.out, which the caller has filled with n characters.
+static void webOut(WebConn& w, const char* type, int n) {
+    if (n < 0) {
+        n = 0;
+    } else if (n >= (int)sizeof w.out) {
+        n = sizeof w.out - 1;
+    }
+    webRespond(w, 200, type, w.out, n, false, true);
 }
 
 static int hexValue(char c) {
@@ -478,29 +507,288 @@ static int hexValue(char c) {
                                   : -1;
 }
 
-/// @brief Looks at the request once its first line is in.
-static void webRequest() {
-    char* eol = (char*)memchr(webIn, '\n', webInLen);
-    if (eol == nullptr || webSending || webWaiting) {
+//
+// The Alexa bridge (setAlexa). An Echo finds Philips Hue bridges by SSDP: it
+// multicasts an M-SEARCH to 239.255.255.250:1900, and a bridge answers with
+// where its description.xml is. The Echo reads that, asks the bridge's API
+// for a user name (any will do), lists its lights, and from then on turns
+// ours on and off with PUT /api/<user>/lights/<id>/state {"on":false}. The
+// answers below are the ones Espalexa (MIT; what WLED uses) has given Echos
+// for years, so they're the ones Echos are known to take.
+//
+// Core 1 keeps what it last told the Echo (on, brightness); core 0 says how
+// things really are (alexaState) and takes what the Echo asked for
+// (alexaTake). While an ask is waiting for core 0, core 1's own word stands,
+// so an Echo reading the light straight after setting it sees what it set.
+
+static constexpr uint16_t kSsdpPort = 1900;
+static udp_pcb* ssdp = nullptr;
+static bool alexaOn = true;
+static uint8_t alexaBri = 128;  // Hue's 1-254
+static volatile bool alexaPending = false;
+static int8_t askOn = -1;
+static int16_t askBrightness = -1;
+
+/// @brief The board's MAC, which Hue answers are built from.
+static const uint8_t* mac() {
+    return cyw43_state.netif[CYW43_ITF_STA].hwaddr;
+}
+
+static const char* myIp() {
+    return ip4addr_ntoa(netif_ip4_addr(&cyw43_state.netif[CYW43_ITF_STA]));
+}
+
+/// @brief The MAC as 12 lowercase hex digits, for the bridge's ids.
+static void macHex(char* buf, int size) {
+    const uint8_t* m = mac();
+    snprintf(buf, size, "%02x%02x%02x%02x%02x%02x", m[0], m[1], m[2], m[3],
+             m[4], m[5]);
+}
+
+/// @brief The light's number in the API. Echos mix up lights with the same
+/// number on different bridges, so it's made from the MAC (as Espalexa
+/// does), and two props never share one.
+static uint32_t lightKey() {
+    const uint8_t* m = mac();
+    return (((uint32_t)m[3] << 16 | (uint32_t)m[4] << 8 | m[5]) << 7) | 1;
+}
+
+/// @brief Brightness 1-255 as Hue's 1-254, and back.
+static uint8_t toHue(int b) { return b < 1 ? 1 : (b > 254 ? 254 : b); }
+static int fromHue(int bri) { return bri >= 254 ? 255 : (bri < 1 ? 1 : bri); }
+
+/// @brief Our one light, as Hue JSON, at buf; returns its length.
+static int lightJson(char* buf, int size) {
+    const uint8_t* m = mac();
+    critical_section_enter_blocking(&lock);
+    bool on = alexaOn;
+    uint8_t bri = alexaBri;
+    critical_section_exit(&lock);
+    return snprintf(
+        buf, size,
+        "{\"state\":{\"on\":%s,\"bri\":%u,\"alert\":\"none\","
+        "\"mode\":\"homeautomation\",\"reachable\":true},"
+        "\"type\":\"Dimmable light\",\"name\":\"%s\",\"modelid\":\"LWB010\","
+        "\"manufacturername\":\"Philips\",\"productname\":\"E1\","
+        "\"uniqueid\":\"%02X:%02X:%02X:%02X:%02X:%02X-01-00:11\","
+        "\"swversion\":\"show-1.0\"}",
+        on ? "true" : "false", (unsigned)bri, alexaName, m[0], m[1], m[2],
+        m[3], m[4], m[5]);
+}
+
+static void serveDescription(WebConn& w) {
+    char id[13];
+    macHex(id, sizeof id);
+    const char* ip = myIp();
+    int n = snprintf(
+        w.out, sizeof w.out,
+        "<?xml version=\"1.0\" ?>"
+        "<root xmlns=\"urn:schemas-upnp-org:device-1-0\">"
+        "<specVersion><major>1</major><minor>0</minor></specVersion>"
+        "<URLBase>http://%s:80/</URLBase>"
+        "<device>"
+        "<deviceType>urn:schemas-upnp-org:device:Basic:1</deviceType>"
+        "<friendlyName>%s (%s:80)</friendlyName>"
+        "<manufacturer>Royal Philips Electronics</manufacturer>"
+        "<manufacturerURL>http://www.philips.com</manufacturerURL>"
+        "<modelDescription>Philips hue Personal Wireless Lighting"
+        "</modelDescription>"
+        "<modelName>Philips hue bridge 2012</modelName>"
+        "<modelNumber>929000226503</modelNumber>"
+        "<modelURL>http://www.meethue.com</modelURL>"
+        "<serialNumber>%s</serialNumber>"
+        "<UDN>uuid:2f402f80-da50-11e1-9b23-%s</UDN>"
+        "<presentationURL>index.html</presentationURL>"
+        "</device></root>",
+        ip, name(), ip, id, id);
+    webOut(w, "text/xml", n);
+}
+
+/// @brief The value after "key": in a little JSON body, or null.
+static const char* jsonValue(const char* body, const char* key) {
+    const char* p = strstr(body, key);
+    if (p == nullptr) {
+        return nullptr;
+    }
+    p += strlen(key);
+    while (*p == ' ' || *p == ':' || *p == '\t') {
+        p++;
+    }
+    return p;
+}
+
+/// @brief PUT .../lights/<id>/state: what the Echo wants the light to be.
+static void alexaSet(WebConn& w, const char* body) {
+    const char* on = jsonValue(body, "\"on\"");
+    const char* bri = jsonValue(body, "\"bri\"");
+    int8_t wantOn = on == nullptr ? -1 : (*on == 't' ? 1 : *on == 'f' ? 0 : -1);
+    int wantBri = bri != nullptr && *bri >= '0' && *bri <= '9' ? atoi(bri) : -1;
+    critical_section_enter_blocking(&lock);
+    if (wantOn >= 0) {
+        askOn = wantOn;
+        alexaOn = wantOn == 1;
+    }
+    if (wantBri >= 0) {
+        askBrightness = (int16_t)fromHue(wantBri);
+        alexaBri = toHue(wantBri);
+        if (wantOn < 0) {
+            askOn = 1;  // Setting a brightness turns a Hue light on.
+            alexaOn = true;
+        }
+    }
+    if (wantOn >= 0 || wantBri >= 0) {
+        alexaPending = true;
+    }
+    critical_section_exit(&lock);
+    char ip[IPADDR_STRLEN_MAX];
+    ipaddr_ntoa_r(&w.pcb->remote_ip, ip, sizeof ip);
+    if (wantBri >= 0) {
+        showLog("Alexa: %s says %s, brightness %d", ip,
+                wantOn == 0 ? "off" : "on", fromHue(wantBri));
+    } else if (wantOn >= 0) {
+        showLog("Alexa: %s says %s", ip, wantOn ? "on" : "off");
+    }
+    int n = snprintf(w.out, sizeof w.out,
+                     "[{\"success\":{\"/lights/%lu/state/\": true}}]",
+                     (unsigned long)lightKey());
+    webOut(w, "application/json", n);
+}
+
+/// @brief Everything under /api.
+static void alexaApi(WebConn& w, bool put, bool post, const char* path,
+                     const char* body) {
+    if (post && strstr(body, "devicetype") != nullptr) {
+        //
+        // The Echo wants a user name; there's no button to press, and any
+        // name does.
+        int n = snprintf(w.out, sizeof w.out, "%s",
+                         "[{\"success\":{\"username\":"
+                         "\"2ShowHueBridgeUserForEchoDevices\"}}]");
+        webOut(w, "application/json", n);
         return;
+    }
+    const char* lights = strstr(path, "/lights");
+    if (lights == nullptr) {
+        webOut(w, "application/json", snprintf(w.out, sizeof w.out, "{}"));
+        return;
+    }
+    const char* rest = lights + 7;
+    if (*rest == '/') {
+        rest++;
+    }
+    if (*rest == 0) {
+        //
+        // All our lights: just the one.
+        int n = snprintf(w.out, sizeof w.out, "{\"%lu\":",
+                         (unsigned long)lightKey());
+        n += lightJson(w.out + n, sizeof w.out - n - 2);
+        n += snprintf(w.out + n, sizeof w.out - n, "}");
+        webOut(w, "application/json", n);
+        return;
+    }
+    char* end;
+    unsigned long id = strtoul(rest, &end, 10);
+    if (id != lightKey()) {
+        webOut(w, "application/json", snprintf(w.out, sizeof w.out, "{}"));
+        return;
+    }
+    if (put && strncmp(end, "/state", 6) == 0) {
+        alexaSet(w, body);
+        return;
+    }
+    webOut(w, "application/json", lightJson(w.out, sizeof w.out));
+}
+
+/// @brief Finds a header (name lower case, with its colon) in [p, end).
+static const char* findHeader(const char* p, const char* end,
+                              const char* name) {
+    int len = (int)strlen(name);
+    for (; p + len <= end; p++) {
+        int i = 0;
+        while (i < len && (p[i] | 0x20) == name[i]) {
+            i++;
+        }
+        if (i == len) {
+            return p + len;
+        }
+    }
+    return nullptr;
+}
+
+/// @brief Looks at the request once enough of it is in: its first line for
+/// a GET, all of it (headers and body) for a PUT or POST.
+static void webRequest(WebConn& w) {
+    if (w.sending || w.waiting || w.pcb == nullptr) {
+        return;
+    }
+    w.in[w.inLen] = 0;
+    bool full = w.inLen >= (int)sizeof w.in - 1;
+    char* eol = strchr(w.in, '\n');
+    if (eol == nullptr) {
+        if (full) {
+            webText(w, 404, "Not here\n");
+        }
+        return;
+    }
+    bool get = strncmp(w.in, "GET ", 4) == 0;
+    bool put = strncmp(w.in, "PUT ", 4) == 0;
+    bool post = strncmp(w.in, "POST ", 5) == 0;
+    if (!get && !put && !post) {
+        webText(w, 404, "GET only\n");
+        return;
+    }
+    const char* body = "";
+    if (!get) {
+        //
+        // Wait for the headers and Content-Length's worth of body.
+        char* headEnd = strstr(w.in, "\r\n\r\n");
+        int sep = 4;
+        if (headEnd == nullptr) {
+            headEnd = strstr(w.in, "\n\n");
+            sep = 2;
+        }
+        if (headEnd == nullptr) {
+            if (full) {
+                webText(w, 404, "Too long\n");
+            }
+            return;
+        }
+        const char* cl = findHeader(w.in, headEnd, "content-length:");
+        int want = cl != nullptr ? atoi(cl) : 0;
+        char* b = headEnd + sep;
+        int have = (int)(w.in + w.inLen - b);
+        if (have < want && !full) {
+            return;
+        }
+        body = b;
     }
     *eol = 0;
-    if (strncmp(webIn, "GET ", 4) != 0) {
-        webText(404, "GET only\n");
-        return;
-    }
-    char* path = webIn + 4;
+    char* path = w.in + (post ? 5 : 4);
     char* end = strchr(path, ' ');
     if (end != nullptr) {
         *end = 0;
     }
+    if (alexaName != nullptr) {
+        if (get && strcmp(path, "/description.xml") == 0) {
+            serveDescription(w);
+            return;
+        }
+        if (strncmp(path, "/api", 4) == 0) {
+            alexaApi(w, put, post, path, body);
+            return;
+        }
+    }
+    if (!get || webPage == nullptr) {
+        webText(w, 404, "Not here\n");
+        return;
+    }
     if (strcmp(path, "/") == 0) {
-        webRespond(200, "text/html; charset=utf-8", webPage,
-                   (int)strlen(webPage), false);
+        webRespond(w, 200, "text/html; charset=utf-8", webPage,
+                   (int)strlen(webPage));
         return;
     }
     if (strncmp(path, "/cmd?c=", 7) != 0) {
-        webText(404, "Not here\n");
+        webText(w, 404, "Not here\n");
         return;
     }
     //
@@ -522,11 +810,20 @@ static void webRequest() {
     }
     cmd[n] = 0;
     if (n == 0) {
-        webText(404, "No command\n");
+        webText(w, 404, "No command\n");
         return;
     }
+    //
+    // One command round at a time, whoever sends it (the queue has room for
+    // one); another web page waiting counts as busy too.
+    bool mine = true;
+    for (WebConn& o : conns) {
+        if (o.waiting) {
+            mine = false;
+        }
+    }
     critical_section_enter_blocking(&lock);
-    bool idle = step == Step::IDLE;
+    bool idle = mine && step == Step::IDLE;
     if (idle) {
         snprintf(cmdText, sizeof cmdText, "%s", cmd);
         owner = Owner::WEB;
@@ -534,65 +831,80 @@ static void webRequest() {
     }
     critical_section_exit(&lock);
     if (!idle) {
-        webText(503, "Busy: a command from the network is running\n");
+        webText(w, 503, "Busy: a command from the network is running\n");
         return;
     }
     char c = cmd[0];
     if (c != 'S' && c != 's' && c != 'L' && c != 'l' && c != '?') {
         char ip[IPADDR_STRLEN_MAX];
-        ipaddr_ntoa_r(&web->remote_ip, ip, sizeof ip);
+        ipaddr_ntoa_r(&w.pcb->remote_ip, ip, sizeof ip);
         showLog("Web: %s says %s", ip, cmd);
     }
-    webWaiting = true;
+    w.waiting = true;
     waitingSinceUs = time_us_64();
 }
 
-static err_t webAfter() {
+/// @brief The end of a callback for a connection's pcb: says whether the
+/// pcb was aborted on the way.
+static err_t webAfter(WebConn* w) {
     webAborted = false;
-    webRequest();
+    webRequest(*w);
     return webAborted ? ERR_ABRT : ERR_OK;
 }
 
-static err_t webReceived(void*, tcp_pcb* pcb, pbuf* p, err_t err) {
-    if (pcb != web) {
+static err_t webReceived(void* arg, tcp_pcb* pcb, pbuf* p, err_t err) {
+    WebConn* w = (WebConn*)arg;
+    if (w == nullptr || pcb != w->pcb) {
         if (p != nullptr) {
+            tcp_recved(pcb, p->tot_len);
             pbuf_free(p);
         }
         return ERR_OK;
     }
     if (p == nullptr) {
         //
-        // The browser has said all it will. If nothing's going on, done.
-        if (!webSending && !webWaiting) {
+        // The other end has said all it will. If nothing's going on, done.
+        if (!w->sending && !w->waiting) {
             webAborted = false;
-            webDrop(false);
+            webRequest(*w);  // A body without a Content-Length, say.
+            if (w->pcb != nullptr && !w->sending && !w->waiting) {
+                webDrop(*w, false);
+            }
             return webAborted ? ERR_ABRT : ERR_OK;
         }
         return ERR_OK;
     }
     if (err == ERR_OK) {
-        int room = (int)sizeof webIn - 1 - webInLen;
+        int room = (int)sizeof w->in - 1 - w->inLen;
         int n = p->tot_len < room ? p->tot_len : room;
-        pbuf_copy_partial(p, webIn + webInLen, (u16_t)n, 0);
-        webInLen += n;
+        pbuf_copy_partial(p, w->in + w->inLen, (u16_t)n, 0);
+        w->inLen += n;
     }
     tcp_recved(pcb, p->tot_len);
     pbuf_free(p);
-    return webAfter();
+    return webAfter(w);
 }
 
-static err_t webSent(void*, tcp_pcb*, u16_t) {
+static err_t webSent(void* arg, tcp_pcb*, u16_t) {
+    WebConn* w = (WebConn*)arg;
+    if (w == nullptr) {
+        return ERR_OK;
+    }
     webAborted = false;
-    webPump();
+    webPump(*w);
     return webAborted ? ERR_ABRT : ERR_OK;
 }
 
-static void webFailed(void*, err_t) {
-    web = nullptr;  // lwIP has freed it.
-    webInLen = 0;
-    webSending = false;
-    if (webOwnsReply) {
-        webOwnsReply = false;
+static void webFailed(void* arg, err_t) {
+    WebConn* w = (WebConn*)arg;
+    if (w == nullptr) {
+        return;
+    }
+    w->pcb = nullptr;  // lwIP has freed it.
+    w->inLen = 0;
+    w->sending = false;
+    if (w->ownsReply) {
+        w->ownsReply = false;
         setStep(Step::IDLE);
     }
 }
@@ -601,16 +913,25 @@ static err_t webAccepted(void*, tcp_pcb* pcb, err_t err) {
     if (err != ERR_OK || pcb == nullptr) {
         return ERR_VAL;
     }
-    if (web != nullptr) {
+    WebConn* w = nullptr;
+    for (WebConn& c : conns) {
+        if (c.pcb == nullptr && !c.waiting) {
+            w = &c;
+            break;
+        }
+    }
+    if (w == nullptr) {
         //
-        // One at a time; a browser opening a second tries again.
+        // All in use; whoever it is tries again.
         tcp_abort(pcb);
         return ERR_ABRT;
     }
-    web = pcb;
-    webInLen = 0;
-    webSending = false;
-    webSinceUs = time_us_64();
+    w->pcb = pcb;
+    w->inLen = 0;
+    w->sending = false;
+    w->ownsReply = false;
+    w->sinceUs = time_us_64();
+    tcp_arg(pcb, w);
     tcp_nagle_disable(pcb);
     tcp_recv(pcb, webReceived);
     tcp_sent(pcb, webSent);
@@ -618,9 +939,114 @@ static err_t webAccepted(void*, tcp_pcb* pcb, err_t err) {
     return ERR_OK;
 }
 
+static void ssdpReceived(void*, udp_pcb* pcb, pbuf* p, const ip_addr_t* addr,
+                         u16_t port) {
+    char buf[512];
+    int n = p->tot_len < (int)sizeof buf - 1 ? p->tot_len : sizeof buf - 1;
+    pbuf_copy_partial(p, buf, (u16_t)n, 0);
+    buf[n] = 0;
+    pbuf_free(p);
+    //
+    // What Espalexa answers: a search for everything, root devices, or basic
+    // devices (what an Echo asks for).
+    if (alexaName == nullptr || strstr(buf, "M-SEARCH") == nullptr ||
+        strstr(buf, "ssdp:disc") == nullptr ||
+        (strstr(buf, "upnp:rootd") == nullptr &&
+         strstr(buf, "ssdp:all") == nullptr &&
+         strstr(buf, "asic:1") == nullptr)) {
+        return;
+    }
+    char id[13];
+    macHex(id, sizeof id);
+    char out[400];
+    int len = snprintf(out, sizeof out,
+                       "HTTP/1.1 200 OK\r\n"
+                       "EXT:\r\n"
+                       "CACHE-CONTROL: max-age=100\r\n"
+                       "LOCATION: http://%s:80/description.xml\r\n"
+                       "SERVER: FreeRTOS/6.0.5, UPnP/1.0, IpBridge/1.17.0\r\n"
+                       "hue-bridgeid: %s\r\n"
+                       "ST: urn:schemas-upnp-org:device:basic:1\r\n"
+                       "USN: uuid:2f402f80-da50-11e1-9b23-%s::upnp:rootdevice"
+                       "\r\n\r\n",
+                       myIp(), id, id);
+    if (len <= 0 || len >= (int)sizeof out) {
+        return;
+    }
+    pbuf* q = pbuf_alloc(PBUF_TRANSPORT, (u16_t)len, PBUF_RAM);
+    if (q == nullptr) {
+        return;
+    }
+    memcpy(q->payload, out, len);
+    udp_sendto(pcb, q, addr, port);
+    pbuf_free(q);
+}
+
+/// @brief Listens for Echos looking for bridges. The group is joined again
+/// each time the WiFi comes up, since a re-join can lose the radio's
+/// multicast filter.
+static void ssdpStart() {
+    if (alexaName == nullptr) {
+        return;
+    }
+    netif* nif = &cyw43_state.netif[CYW43_ITF_STA];
+    ip4_addr_t group;
+    IP4_ADDR(&group, 239, 255, 255, 250);
+    if (ssdp != nullptr) {
+        igmp_leavegroup_netif(nif, &group);
+    }
+    if (igmp_joingroup_netif(nif, &group) != ERR_OK) {
+        showLog("Alexa: can't join the SSDP group");
+    }
+    if (ssdp != nullptr) {
+        return;
+    }
+    ssdp = udp_new_ip_type(IPADDR_TYPE_V4);
+    if (ssdp == nullptr) {
+        showLog("Alexa: no UDP pcb for SSDP");
+        return;
+    }
+    if (udp_bind(ssdp, IP_ANY_TYPE, kSsdpPort) != ERR_OK) {
+        showLog("Alexa: can't listen on UDP %u", (unsigned)kSsdpPort);
+        udp_remove(ssdp);
+        ssdp = nullptr;
+        return;
+    }
+    udp_recv(ssdp, ssdpReceived, nullptr);
+    showLog("Alexa: answering as \"%s\" (a Hue bridge)", alexaName);
+}
+
+void RemoteCommands::setAlexa(const char* deviceName) {
+    alexaName = deviceName;
+}
+
+bool RemoteCommands::alexaTake(AlexaAsk& ask) {
+    if (!alexaPending) {
+        return false;
+    }
+    critical_section_enter_blocking(&lock);
+    ask.on = askOn;
+    ask.brightness = askBrightness;
+    askOn = -1;
+    askBrightness = -1;
+    alexaPending = false;
+    critical_section_exit(&lock);
+    return ask.on >= 0 || ask.brightness >= 0;
+}
+
+void RemoteCommands::alexaState(bool on, uint8_t brightness) {
+    critical_section_enter_blocking(&lock);
+    if (!alexaPending) {
+        alexaOn = on;
+        alexaBri = toHue(brightness);
+    }
+    critical_section_exit(&lock);
+}
+
 static void webStart() {
     static bool tried = false;
-    if (webPage == nullptr || webListener != nullptr || tried) {
+    if ((webPage == nullptr && alexaName == nullptr) ||
+        webListener != nullptr || tried) {
         return;
     }
     tried = true;
@@ -634,54 +1060,67 @@ static void webStart() {
         tcp_close(pcb);
         return;
     }
-    webListener = tcp_listen_with_backlog(pcb, 2);
+    webListener = tcp_listen_with_backlog(pcb, kWebConns);
     if (webListener == nullptr) {
         showLog("Web: can't listen on TCP 80");
         tcp_close(pcb);
         return;
     }
     tcp_accept(webListener, webAccepted);
-    showLog("Web: page on http://%s.local/", name());
+    if (webPage != nullptr) {
+        showLog("Web: page on http://%s.local/", name());
+    }
 }
 
-/// @brief Core 1, once a loop: our command's reply, and timeouts.
+/// @brief Core 1, once a loop: a waiting command's reply, and timeouts.
 static void webPoll(uint64_t now) {
-    if (webListener == nullptr && webPage != nullptr && listener != nullptr) {
+    if (webListener == nullptr && (webPage != nullptr || alexaName != nullptr) &&
+        listener != nullptr) {
         webStart();  // The page came after the WiFi did.
     }
-    if (webWaiting && owner == Owner::WEB) {
-        Step s = step;
-        if (s == Step::DONE) {
-            webWaiting = false;
-            setStep(Step::SENDING);
-            if (web == nullptr) {
-                setStep(Step::IDLE);  // The browser gave up.
-            } else {
-                webRespond(200, "text/plain; charset=utf-8", reply, replyLen,
-                           true);
-            }
-        } else if (s == Step::WAITING && now - waitingSinceUs > kCore0WaitUs) {
-            critical_section_enter_blocking(&lock);
-            bool calledOff = step == Step::WAITING;
-            if (calledOff) {
-                step = Step::IDLE;
-            }
-            critical_section_exit(&lock);
-            if (calledOff) {
-                webWaiting = false;
-                webText(504, "The lights' core didn't take that in 5 s; is it "
-                             "stuck?\n");
+    if (ssdp == nullptr && alexaName != nullptr && listener != nullptr) {
+        ssdpStart();
+    }
+    for (WebConn& w : conns) {
+        if (w.waiting && owner == Owner::WEB) {
+            Step s = step;
+            if (s == Step::DONE) {
+                w.waiting = false;
+                setStep(Step::SENDING);
+                if (w.pcb == nullptr) {
+                    setStep(Step::IDLE);  // The browser gave up.
+                } else {
+                    webRespond(w, 200, "text/plain; charset=utf-8", reply,
+                               replyLen, true);
+                }
+            } else if (s == Step::WAITING &&
+                       now - waitingSinceUs > kCore0WaitUs) {
+                critical_section_enter_blocking(&lock);
+                bool calledOff = step == Step::WAITING;
+                if (calledOff) {
+                    step = Step::IDLE;
+                }
+                critical_section_exit(&lock);
+                if (calledOff) {
+                    w.waiting = false;
+                    if (w.pcb != nullptr) {
+                        webText(w, 504,
+                                "The lights' core didn't take that in 5 s; is "
+                                "it stuck?\n");
+                    }
+                }
             }
         }
-    }
-    webPump();
-    if (web != nullptr && !webWaiting && now - webSinceUs > kWebTimeoutUs) {
-        webDrop(true);  // Said nothing useful, or never read its answer.
+        webPump(w);
+        if (w.pcb != nullptr && !w.waiting && now - w.sinceUs > kWebTimeoutUs) {
+            webDrop(w, true);  // Said nothing useful, or never read its answer.
+        }
     }
 }
 
 void RemoteCommands::start() {
     webStart();
+    ssdpStart();
     if (listener != nullptr) {
         return;
     }
@@ -751,6 +1190,9 @@ void RemoteCommands::poll() {}
 bool RemoteCommands::take(char*, int) { return false; }
 void RemoteCommands::done() {}
 void RemoteCommands::setWebPage(const char*) {}
+void RemoteCommands::setAlexa(const char*) {}
+bool RemoteCommands::alexaTake(AlexaAsk&) { return false; }
+void RemoteCommands::alexaState(bool, uint8_t) {}
 
 #endif  // SHOW_WIFI
 
