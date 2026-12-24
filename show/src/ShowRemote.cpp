@@ -513,8 +513,10 @@ static int hexValue(char c) {
 // where its description.xml is. The Echo reads that, asks the bridge's API
 // for a user name (any will do), lists its lights, and from then on turns
 // ours on and off with PUT /api/<user>/lights/<id>/state {"on":false}. The
-// answers below are the ones current WLED's Espalexa (MIT, 2.7.1) gives, so
-// they're the ones Echos are known to take. Every ask is logged (alexaNote),
+// HTTP answers below are the ones current WLED's Espalexa (MIT, 2.7.1)
+// gives, so they're the ones Echos are known to take; the SSDP side is
+// diyHue's (Apache 2.0, ideas only): three answers to any search, and an
+// "I'm here" NOTIFY every minute. Every ask is logged (alexaNote),
 // so L shows how far a discovery got.
 //
 // Core 1 keeps what it last told the Echo (on, brightness); core 0 says how
@@ -992,16 +994,69 @@ static err_t webAccepted(void*, tcp_pcb* pcb, err_t err) {
     return ERR_OK;
 }
 
-static void ssdpReceived(void*, udp_pcb* pcb, pbuf* p, const ip_addr_t* addr,
+/// @brief One SSDP message about the bridge: an answer to a search (to
+/// addr:port) or, with notify, an "I'm here" to the whole network. kind
+/// picks which of the three things a Hue bridge says it is: 0 a basic
+/// device (what WLED answers with), 1 a root device, 2 its uuid.
+static void ssdpSend(const ip_addr_t* addr, u16_t port, bool notify, int kind) {
+    char id[13];
+    macHex(id, sizeof id);
+    //
+    // The bridge id is the MAC as an EUI-64 (FFFE in the middle), upper case.
+    char bridge[17];
+    const uint8_t* m = mac();
+    snprintf(bridge, sizeof bridge, "%02X%02X%02XFFFE%02X%02X%02X", m[0], m[1],
+             m[2], m[3], m[4], m[5]);
+    char type[64];
+    char usn[96];
+    if (kind == 0) {
+        snprintf(type, sizeof type, "urn:schemas-upnp-org:device:Basic:1");
+        snprintf(usn, sizeof usn,
+                 "uuid:2f402f80-da50-11e1-9b23-%s::"
+                 "urn:schemas-upnp-org:device:Basic:1",
+                 id);
+    } else if (kind == 1) {
+        snprintf(type, sizeof type, "upnp:rootdevice");
+        snprintf(usn, sizeof usn,
+                 "uuid:2f402f80-da50-11e1-9b23-%s::upnp:rootdevice", id);
+    } else {
+        snprintf(type, sizeof type, "uuid:2f402f80-da50-11e1-9b23-%s", id);
+        snprintf(usn, sizeof usn, "uuid:2f402f80-da50-11e1-9b23-%s", id);
+    }
+    char out[480];
+    int len = snprintf(out, sizeof out,
+                       "%s\r\n"
+                       "HOST: 239.255.255.250:1900\r\n"
+                       "EXT:\r\n"
+                       "CACHE-CONTROL: max-age=86400\r\n"
+                       "LOCATION: http://%s:80/description.xml\r\n"
+                       "SERVER: FreeRTOS/6.0.5, UPnP/1.0, IpBridge/1.17.0\r\n"
+                       "%s"
+                       "hue-bridgeid: %s\r\n"
+                       "%s: %s\r\n"
+                       "USN: %s\r\n\r\n",
+                       notify ? "NOTIFY * HTTP/1.1" : "HTTP/1.1 200 OK", myIp(),
+                       notify ? "NTS: ssdp:alive\r\n" : "", bridge,
+                       notify ? "NT" : "ST", type, usn);
+    if (len <= 0 || len >= (int)sizeof out) {
+        return;
+    }
+    pbuf* q = pbuf_alloc(PBUF_TRANSPORT, (u16_t)len, PBUF_RAM);
+    if (q == nullptr) {
+        return;
+    }
+    memcpy(q->payload, out, len);
+    udp_sendto(ssdp, q, addr, port);
+    pbuf_free(q);
+}
+
+static void ssdpReceived(void*, udp_pcb*, pbuf* p, const ip_addr_t* addr,
                          u16_t port) {
     char buf[512];
     int n = p->tot_len < (int)sizeof buf - 1 ? p->tot_len : sizeof buf - 1;
     pbuf_copy_partial(p, buf, (u16_t)n, 0);
     buf[n] = 0;
     pbuf_free(p);
-    //
-    // What Espalexa answers: a search for everything, root devices, or basic
-    // devices (what an Echo asks for).
     if (alexaName == nullptr || strstr(buf, "M-SEARCH") == nullptr) {
         return;
     }
@@ -1025,44 +1080,43 @@ static void ssdpReceived(void*, udp_pcb* pcb, pbuf* p, const ip_addr_t* addr,
         }
         st[k] = 0;
     }
-    if (strstr(buf, "ssdp:disc") == nullptr ||
-        (strstr(buf, "upnp:rootd") == nullptr &&
-         strstr(buf, "ssdp:all") == nullptr &&
-         strstr(buf, "asic:1") == nullptr)) {
-        alexaNote(addr, 600, "searched for %s (not a bridge; no answer)", st);
+    if (strstr(buf, "ssdp:disc") == nullptr) {
+        alexaNote(addr, 600, "searched for %s (no ssdp:discover; no answer)",
+                  st);
         return;
     }
-    alexaNote(addr, 60, "searched for %s: answered", st);
-    char id[13];
-    macHex(id, sizeof id);
     //
-    // The bridge id is the MAC as an EUI-64 (FFFE in the middle), upper case.
-    char bridge[17];
-    const uint8_t* m = mac();
-    snprintf(bridge, sizeof bridge, "%02X%02X%02XFFFE%02X%02X%02X", m[0], m[1],
-             m[2], m[3], m[4], m[5]);
-    char out[400];
-    int len = snprintf(out, sizeof out,
-                       "HTTP/1.1 200 OK\r\n"
-                       "EXT:\r\n"
-                       "CACHE-CONTROL: max-age=86400\r\n"
-                       "LOCATION: http://%s:80/description.xml\r\n"
-                       "SERVER: FreeRTOS/6.0.5, UPnP/1.0, IpBridge/1.17.0\r\n"
-                       "hue-bridgeid: %s\r\n"
-                       "ST: urn:schemas-upnp-org:device:Basic:1\r\n"
-                       "USN: uuid:2f402f80-da50-11e1-9b23-%s::"
-                       "urn:schemas-upnp-org:device:Basic:1\r\n\r\n",
-                       myIp(), bridge, id);
-    if (len <= 0 || len >= (int)sizeof out) {
+    // Like diyHue (a Hue bridge emulator Echos are happy with): whatever was
+    // searched for, say all three things a Hue bridge is.
+    alexaNote(addr, 60, "searched for %s: answered", st);
+    for (int kind = 0; kind < 3; kind++) {
+        ssdpSend(addr, port, false, kind);
+    }
+}
+
+//
+// Every so often, and when the WiFi comes up, the bridge says it's here
+// (SSDP NOTIFY to 239.255.255.250), as diyHue and real Hue bridges do, for
+// Echos that listen rather than search.
+static constexpr uint64_t kNotifyEveryUs = 60ull * 1000000;
+static uint64_t lastNotifyUs = 0;
+static bool notifyNow = false;
+
+static void ssdpNotify(uint64_t now) {
+    if (ssdp == nullptr || alexaName == nullptr ||
+        (!notifyNow && lastNotifyUs != 0 && now - lastNotifyUs < kNotifyEveryUs)) {
         return;
     }
-    pbuf* q = pbuf_alloc(PBUF_TRANSPORT, (u16_t)len, PBUF_RAM);
-    if (q == nullptr) {
-        return;
+    if (ip4_addr_isany_val(*netif_ip4_addr(&cyw43_state.netif[CYW43_ITF_STA]))) {
+        return;  // No address yet.
     }
-    memcpy(q->payload, out, len);
-    udp_sendto(pcb, q, addr, port);
-    pbuf_free(q);
+    notifyNow = false;
+    lastNotifyUs = now;
+    ip_addr_t group;
+    IP_ADDR4(&group, 239, 255, 255, 250);
+    for (int kind = 0; kind < 3; kind++) {
+        ssdpSend(&group, kSsdpPort, true, kind);
+    }
 }
 
 /// @brief Listens for Echos looking for bridges. The group is joined again
@@ -1081,6 +1135,7 @@ static void ssdpStart() {
     if (igmp_joingroup_netif(nif, &group) != ERR_OK) {
         showLog("Alexa: can't join the SSDP group");
     }
+    notifyNow = true;
     if (ssdp != nullptr) {
         return;
     }
@@ -1164,6 +1219,7 @@ static void webPoll(uint64_t now) {
     if (ssdp == nullptr && alexaName != nullptr && listener != nullptr) {
         ssdpStart();
     }
+    ssdpNotify(now);
     for (WebConn& w : conns) {
         if (w.waiting && owner == Owner::WEB) {
             Step s = step;
