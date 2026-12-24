@@ -1080,14 +1080,21 @@ static void ssdpReceived(void*, udp_pcb*, pbuf* p, const ip_addr_t* addr,
         }
         st[k] = 0;
     }
-    if (strstr(buf, "ssdp:disc") == nullptr) {
-        alexaNote(addr, 600, "searched for %s (no ssdp:discover; no answer)",
-                  st);
+    //
+    // Only searches a bridge belongs in: everything, root devices, basic
+    // devices (what WLED answers), or this bridge's uuid. Answering a TV's
+    // DIAL search or a Wemo search only has those come and read us.
+    if (strstr(buf, "ssdp:disc") == nullptr ||
+        (strstr(buf, "upnp:rootd") == nullptr &&
+         strstr(buf, "ssdp:all") == nullptr &&
+         strstr(buf, "asic:1") == nullptr &&
+         strstr(buf, "2f402f80-da50-11e1-9b23") == nullptr)) {
+        alexaNote(addr, 600, "searched for %s (not a bridge; no answer)", st);
         return;
     }
     //
-    // Like diyHue (a Hue bridge emulator Echos are happy with): whatever was
-    // searched for, say all three things a Hue bridge is.
+    // Like diyHue (a Hue bridge emulator Echos are happy with): say all
+    // three things a Hue bridge is.
     alexaNote(addr, 60, "searched for %s: answered", st);
     for (int kind = 0; kind < 3; kind++) {
         ssdpSend(addr, port, false, kind);

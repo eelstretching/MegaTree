@@ -11,6 +11,10 @@ see a prop is answering before asking Alexa:
     show/alexa_check.py indoortree.local off
     show/alexa_check.py indoortree.local on
     show/alexa_check.py indoortree.local 20   # 20 percent (of 255), and on
+    show/alexa_check.py --listen         # print every SSDP search on the network
+                                         # for 90 s: run, then discover in the Alexa app
+    show/alexa_check.py --raw 192.168.1.50    # everything a bridge sends, verbatim
+                                         # (to compare WLED's answers with ours)
 
 Standard library only. Real Hue bridges and other WLED-style lights on the
 network answer the search too; they're listed, and left alone.
@@ -33,8 +37,9 @@ SEARCH = (
 )
 
 
-def search(seconds=3.0):
-    """Multicasts an M-SEARCH, and returns {ip: LOCATION} for each answer."""
+def search(seconds=3.0, raw=None):
+    """Multicasts an M-SEARCH, and returns {ip: LOCATION} for each answer.
+    With raw (a dict), also keeps every answer verbatim: raw[ip] = [text, ...]."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
     s.settimeout(0.3)
@@ -49,7 +54,10 @@ def search(seconds=3.0):
             data, (ip, _) = s.recvfrom(2048)
         except socket.timeout:
             continue
-        for line in data.decode(errors="replace").split("\r\n"):
+        text = data.decode(errors="replace")
+        if raw is not None:
+            raw.setdefault(ip, []).append(text)
+        for line in text.split("\r\n"):
             if line.lower().startswith("location:"):
                 found[ip] = line.split(":", 1)[1].strip()
     return found
@@ -95,7 +103,81 @@ def show(host):
     return api, ls
 
 
+def listen(seconds=90.0):
+    """Joins the SSDP group and prints who searches for what (and who says
+    they're here), so you can see what an Echo sends during discovery."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if hasattr(socket, "SO_REUSEPORT"):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    s.bind(("", SSDP[1]))
+    mreq = socket.inet_aton(SSDP[0]) + socket.inet_aton("0.0.0.0")
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+    s.settimeout(0.5)
+    print(f"Listening for SSDP for {seconds:.0f} s: start discovery in the "
+          "Alexa app now. The first search from each address is printed in full.")
+    seen = set()
+    start = time.time()
+    while time.time() - start < seconds:
+        try:
+            data, (ip, port) = s.recvfrom(4096)
+        except socket.timeout:
+            continue
+        text = data.decode(errors="replace")
+        first = text.split("\r\n", 1)[0]
+        fields = {}
+        for line in text.split("\r\n")[1:]:
+            if ":" in line:
+                k, v = line.split(":", 1)
+                fields[k.strip().upper()] = v.strip()
+        t = time.time() - start
+        if first.startswith("M-SEARCH"):
+            print(f"{t:6.1f}  {ip}:{port} searches for {fields.get('ST', '?')}")
+            if ip not in seen:
+                seen.add(ip)
+                print("        " + text.strip().replace("\r\n", "\n        "))
+        elif first.startswith("NOTIFY") and fields.get("NTS") == "ssdp:alive":
+            key = (ip, fields.get("LOCATION"))
+            if key not in seen:
+                seen.add(key)
+                print(f"{t:6.1f}  {ip} is here: {fields.get('LOCATION', '?')} "
+                      f"({fields.get('SERVER', '')})")
+    return 0
+
+
+def raw_dump(host):
+    """Everything host sends as a bridge, verbatim: its SSDP answers, its
+    description.xml, and its API's answers to an Echo's first questions."""
+    ip = socket.gethostbyname(host.split(":")[0])
+    answers = {}
+    search(raw=answers)
+    print(f"=== SSDP answers from {ip} ({len(answers.get(ip, []))})")
+    for a in answers.get(ip, []):
+        print(a.rstrip() + "\n---")
+    base = f"http://{host}"
+    for method, path, body in (("GET", "/description.xml", None),
+                               ("POST", "/api", {"devicetype": "alexa_check"})):
+        print(f"=== {method} {path}")
+        try:
+            print(http(method, base + path, body))
+        except Exception as e:  # noqa: BLE001
+            print(f"(failed: {e})")
+    try:
+        api, ls = lights(host)
+        print(f"=== GET /api/<user>/lights\n{json.dumps(ls, indent=1)}")
+        for key in ls:
+            print(f"=== GET /api/<user>/lights/{key}\n"
+                  f"{http('GET', f'{api}/lights/{key}')}")
+    except Exception as e:  # noqa: BLE001
+        print(f"=== lights failed: {e}")
+    return 0
+
+
 def main(argv):
+    if argv and argv[0] == "--listen":
+        return listen(float(argv[1]) if len(argv) > 1 else 90.0)
+    if argv and argv[0] == "--raw" and len(argv) > 1:
+        return raw_dump(argv[1])
     if not argv or argv[0] in ("-h", "--help"):
         if argv:
             print(__doc__)
