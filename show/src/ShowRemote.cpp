@@ -392,6 +392,10 @@ struct WebConn {
     bool copyBody;
     // A command of ours is going round.
     bool waiting;
+    // The request's first line is in the log (Alexa's requests).
+    bool noted;
+    // We've said "100 Continue" to an Expect: 100-continue.
+    bool continued;
 };
 static constexpr int kWebConns = 3;
 static WebConn conns[kWebConns];
@@ -695,10 +699,27 @@ static void alexaSet(WebConn& w, const char* body, unsigned long id) {
     webOut(w, "application/json", n);
 }
 
+/// @brief The bridge's config, as a Hue bridge gives it to anyone who asks
+/// (GET /api/config): what kind of bridge it is and which API it speaks.
+static int configJson(char* buf, int size) {
+    const uint8_t* m = mac();
+    return snprintf(
+        buf, size,
+        "{\"name\":\"Philips hue\",\"datastoreversion\":\"126\","
+        "\"swversion\":\"1958077010\",\"apiversion\":\"1.67.0\","
+        "\"mac\":\"%02x:%02x:%02x:%02x:%02x:%02x\","
+        "\"bridgeid\":\"%02X%02X%02XFFFE%02X%02X%02X\","
+        "\"factorynew\":false,\"replacesbridgeid\":null,"
+        "\"modelid\":\"BSB002\",\"starterkitid\":\"\"}",
+        m[0], m[1], m[2], m[3], m[4], m[5], m[0], m[1], m[2], m[3], m[4],
+        m[5]);
+}
+
 /// @brief Everything under /api.
 static void alexaApi(WebConn& w, bool put, bool post, const char* path,
                      const char* body) {
-    if (post && strstr(body, "devicetype") != nullptr) {
+    if (post && (strstr(body, "devicetype") != nullptr ||
+                 strcmp(path, "/api") == 0 || strcmp(path, "/api/") == 0)) {
         //
         // The Echo wants a user name; there's no button to press, and any
         // name does.
@@ -710,7 +731,25 @@ static void alexaApi(WebConn& w, bool put, bool post, const char* path,
     }
     const char* lights = strstr(path, "/lights");
     if (lights == nullptr) {
-        webOut(w, "application/json", snprintf(w.out, sizeof w.out, "{}"));
+        const char* user = path[4] == '/' ? path + 5 : path + 4;
+        const char* slash = strchr(user, '/');
+        int n;
+        if (strstr(path, "/config") != nullptr) {
+            n = configJson(w.out, sizeof w.out);
+        } else if (*user != 0 && (slash == nullptr || slash[1] == 0)) {
+            //
+            // GET /api/<user>: everything, which for us is the light and the
+            // config.
+            n = snprintf(w.out, sizeof w.out, "{\"lights\":{\"%lu\":",
+                         (unsigned long)lightKey());
+            n += lightJson(w.out + n, sizeof w.out - n - 2);
+            n += snprintf(w.out + n, sizeof w.out - n, "},\"config\":");
+            n += configJson(w.out + n, sizeof w.out - n - 2);
+            n += snprintf(w.out + n, sizeof w.out - n, "}");
+        } else {
+            n = snprintf(w.out, sizeof w.out, "{}");
+        }
+        webOut(w, "application/json", n);
         return;
     }
     const char* rest = lights + 7;
@@ -772,6 +811,35 @@ static void webRequest(WebConn& w) {
     bool get = strncmp(w.in, "GET ", 4) == 0;
     bool put = strncmp(w.in, "PUT ", 4) == 0;
     bool post = strncmp(w.in, "POST ", 5) == 0;
+    if (alexaName != nullptr && !w.noted) {
+        //
+        // Log every request that isn't the phone page's, as soon as its first
+        // line is in, so one that never finishes shows up too. The user name
+        // in /api/<user>/... is long and always the same.
+        w.noted = true;
+        char first[64];
+        int k = 0;
+        for (const char* q = w.in; q < eol && *q != '\r' && k < (int)sizeof first - 1; q++) {
+            first[k++] = *q;
+        }
+        first[k] = 0;
+        char* sp = strchr(first, ' ');
+        const char* p = sp != nullptr ? sp + 1 : first;
+        if (strncmp(p, "/cmd?", 5) != 0 && strncmp(p, "/ ", 2) != 0) {
+            char* http = strstr(first, " HTTP/");
+            if (http != nullptr) {
+                *http = 0;
+            }
+            char* user = strstr(first, "/api/");
+            if (user != nullptr) {
+                char* after = strchr(user + 5, '/');
+                char tail[40];
+                snprintf(tail, sizeof tail, "%s", after != nullptr ? after : "");
+                snprintf(user, first + sizeof first - user, "/api/~%s", tail);
+            }
+            alexaNote(&w.pcb->remote_ip, 60, "%s", first);
+        }
+    }
     if (!get && !put && !post) {
         webText(w, 404, "GET only\n");
         return;
@@ -792,12 +860,31 @@ static void webRequest(WebConn& w) {
             }
             return;
         }
-        const char* cl = findHeader(w.in, headEnd, "content-length:");
-        int want = cl != nullptr ? atoi(cl) : 0;
         char* b = headEnd + sep;
         int have = (int)(w.in + w.inLen - b);
-        if (have < want && !full) {
+        const char* expect = findHeader(w.in, headEnd, "expect:");
+        if (expect != nullptr && !w.continued && have == 0) {
+            //
+            // Expect: 100-continue: it waits to hear it may send the body.
+            w.continued = true;
+            static const char kContinue[] = "HTTP/1.1 100 Continue\r\n\r\n";
+            if (tcp_write(w.pcb, kContinue, sizeof kContinue - 1, 0) == ERR_OK) {
+                tcp_output(w.pcb);
+            }
             return;
+        }
+        const char* cl = findHeader(w.in, headEnd, "content-length:");
+        const char* te = findHeader(w.in, headEnd, "transfer-encoding:");
+        if (cl != nullptr) {
+            if (have < atoi(cl) && !full) {
+                return;
+            }
+        } else if (te != nullptr && strstr(te, "chunked") != nullptr) {
+            //
+            // A chunked body ends with a zero-length chunk.
+            if (strstr(b, "0\r\n\r\n") == nullptr && !full) {
+                return;
+            }
         }
         body = b;
     }
@@ -806,22 +893,6 @@ static void webRequest(WebConn& w) {
     char* end = strchr(path, ' ');
     if (end != nullptr) {
         *end = 0;
-    }
-    if (alexaName != nullptr && (strncmp(path, "/api", 4) == 0 ||
-                                 strcmp(path, "/description.xml") == 0)) {
-        //
-        // The user name in /api/<user>/... is long and always the same.
-        char shortPath[48];
-        const char* user = strncmp(path, "/api/", 5) == 0 ? path + 5 : nullptr;
-        const char* after = user != nullptr ? strchr(user, '/') : nullptr;
-        if (user != nullptr && *user != 0) {
-            snprintf(shortPath, sizeof shortPath, "/api/~%s",
-                     after != nullptr ? after : "");
-        } else {
-            snprintf(shortPath, sizeof shortPath, "%s", path);
-        }
-        alexaNote(&w.pcb->remote_ip, 60, "%s %s", get ? "GET" : put ? "PUT" : "POST",
-                  shortPath);
     }
     if (alexaName != nullptr) {
         if (get && strcmp(path, "/description.xml") == 0) {
@@ -985,6 +1056,8 @@ static err_t webAccepted(void*, tcp_pcb* pcb, err_t err) {
     w->inLen = 0;
     w->sending = false;
     w->ownsReply = false;
+    w->noted = false;
+    w->continued = false;
     w->sinceUs = time_us_64();
     tcp_arg(pcb, w);
     tcp_nagle_disable(pcb);
