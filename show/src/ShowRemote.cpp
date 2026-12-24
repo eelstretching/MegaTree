@@ -513,8 +513,9 @@ static int hexValue(char c) {
 // where its description.xml is. The Echo reads that, asks the bridge's API
 // for a user name (any will do), lists its lights, and from then on turns
 // ours on and off with PUT /api/<user>/lights/<id>/state {"on":false}. The
-// answers below are the ones Espalexa (MIT; what WLED uses) has given Echos
-// for years, so they're the ones Echos are known to take.
+// answers below are the ones current WLED's Espalexa (MIT, 2.7.1) gives, so
+// they're the ones Echos are known to take. Every ask is logged (alexaNote),
+// so L shows how far a discovery got.
 //
 // Core 1 keeps what it last told the Echo (on, brightness); core 0 says how
 // things really are (alexaState) and takes what the Echo asked for
@@ -528,6 +529,45 @@ static uint8_t alexaBri = 128;  // Hue's 1-254
 static volatile bool alexaPending = false;
 static int8_t askOn = -1;
 static int16_t askBrightness = -1;
+
+/// @brief Logs who asked the bridge what (L shows it), so a discovery that
+/// fails shows how far the Echo got. The same ask from the same address is
+/// logged once in holdS seconds, so an Echo checking on the light every few
+/// seconds, or a TV searching for its own things, doesn't fill the log.
+static void alexaNote(const ip_addr_t* from, uint32_t holdS, const char* fmt,
+                      ...) __attribute__((format(printf, 3, 4)));
+static void alexaNote(const ip_addr_t* from, uint32_t holdS, const char* fmt,
+                      ...) {
+    char what[64];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(what, sizeof what, fmt, ap);
+    va_end(ap);
+    struct Seen {
+        uint32_t ip;
+        uint32_t hash;
+        uint64_t atUs;
+    };
+    static Seen seen[12];
+    static int nextSeen = 0;
+    uint32_t ip = ip4_addr_get_u32(ip_2_ip4(from));
+    uint32_t hash = 2166136261u;
+    for (const char* c = what; *c; c++) {
+        hash = (hash ^ (uint8_t)*c) * 16777619u;
+    }
+    uint64_t now = time_us_64();
+    for (Seen& e : seen) {
+        if (e.atUs != 0 && e.ip == ip && e.hash == hash &&
+            now - e.atUs < (uint64_t)holdS * 1000000) {
+            return;
+        }
+    }
+    seen[nextSeen] = {ip, hash, now};
+    nextSeen = (nextSeen + 1) % (int)(sizeof seen / sizeof seen[0]);
+    char ipText[IPADDR_STRLEN_MAX];
+    ipaddr_ntoa_r(from, ipText, sizeof ipText);
+    showLog("Alexa: %s %s", ipText, what);
+}
 
 /// @brief The board's MAC, which Hue answers are built from.
 static const uint8_t* mac() {
@@ -570,7 +610,7 @@ static int lightJson(char* buf, int size) {
         "\"mode\":\"homeautomation\",\"reachable\":true},"
         "\"type\":\"Dimmable light\",\"name\":\"%s\",\"modelid\":\"LWB010\","
         "\"manufacturername\":\"Philips\",\"productname\":\"E1\","
-        "\"uniqueid\":\"%02X:%02X:%02X:%02X:%02X:%02X-01-00:11\","
+        "\"uniqueid\":\"01:%02X:%02X:%02X:%02X:%02X:%02X:AB-01\","
         "\"swversion\":\"show-1.0\"}",
         on ? "true" : "false", (unsigned)bri, alexaName, m[0], m[1], m[2],
         m[3], m[4], m[5]);
@@ -618,7 +658,7 @@ static const char* jsonValue(const char* body, const char* key) {
 }
 
 /// @brief PUT .../lights/<id>/state: what the Echo wants the light to be.
-static void alexaSet(WebConn& w, const char* body) {
+static void alexaSet(WebConn& w, const char* body, unsigned long id) {
     const char* on = jsonValue(body, "\"on\"");
     const char* bri = jsonValue(body, "\"bri\"");
     int8_t wantOn = on == nullptr ? -1 : (*on == 't' ? 1 : *on == 'f' ? 0 : -1);
@@ -649,8 +689,7 @@ static void alexaSet(WebConn& w, const char* body) {
         showLog("Alexa: %s says %s", ip, wantOn ? "on" : "off");
     }
     int n = snprintf(w.out, sizeof w.out,
-                     "[{\"success\":{\"/lights/%lu/state/\": true}}]",
-                     (unsigned long)lightKey());
+                     "[{\"success\":{\"/lights/%lu/state/\": true}}]", id);
     webOut(w, "application/json", n);
 }
 
@@ -663,7 +702,7 @@ static void alexaApi(WebConn& w, bool put, bool post, const char* path,
         // name does.
         int n = snprintf(w.out, sizeof w.out, "%s",
                          "[{\"success\":{\"username\":"
-                         "\"2ShowHueBridgeUserForEchoDevices\"}}]");
+                         "\"2BLEDHardQrI3WHYTHoMcXHgEspsM8ZZRpSKtBGr\"}}]");
         webOut(w, "application/json", n);
         return;
     }
@@ -686,14 +725,12 @@ static void alexaApi(WebConn& w, bool put, bool post, const char* path,
         webOut(w, "application/json", n);
         return;
     }
+    //
+    // Whatever number it asks for, it gets our one light (as WLED does).
     char* end;
     unsigned long id = strtoul(rest, &end, 10);
-    if (id != lightKey()) {
-        webOut(w, "application/json", snprintf(w.out, sizeof w.out, "{}"));
-        return;
-    }
     if (put && strncmp(end, "/state", 6) == 0) {
-        alexaSet(w, body);
+        alexaSet(w, body, id);
         return;
     }
     webOut(w, "application/json", lightJson(w.out, sizeof w.out));
@@ -767,6 +804,22 @@ static void webRequest(WebConn& w) {
     char* end = strchr(path, ' ');
     if (end != nullptr) {
         *end = 0;
+    }
+    if (alexaName != nullptr && (strncmp(path, "/api", 4) == 0 ||
+                                 strcmp(path, "/description.xml") == 0)) {
+        //
+        // The user name in /api/<user>/... is long and always the same.
+        char shortPath[48];
+        const char* user = strncmp(path, "/api/", 5) == 0 ? path + 5 : nullptr;
+        const char* after = user != nullptr ? strchr(user, '/') : nullptr;
+        if (user != nullptr && *user != 0) {
+            snprintf(shortPath, sizeof shortPath, "/api/~%s",
+                     after != nullptr ? after : "");
+        } else {
+            snprintf(shortPath, sizeof shortPath, "%s", path);
+        }
+        alexaNote(&w.pcb->remote_ip, 60, "%s %s", get ? "GET" : put ? "PUT" : "POST",
+                  shortPath);
     }
     if (alexaName != nullptr) {
         if (get && strcmp(path, "/description.xml") == 0) {
@@ -949,27 +1002,57 @@ static void ssdpReceived(void*, udp_pcb* pcb, pbuf* p, const ip_addr_t* addr,
     //
     // What Espalexa answers: a search for everything, root devices, or basic
     // devices (what an Echo asks for).
-    if (alexaName == nullptr || strstr(buf, "M-SEARCH") == nullptr ||
-        strstr(buf, "ssdp:disc") == nullptr ||
+    if (alexaName == nullptr || strstr(buf, "M-SEARCH") == nullptr) {
+        return;
+    }
+    //
+    // What it's searching for (the ST line), for the log.
+    char st[40] = "?";
+    const char* stLine = strstr(buf, "\nST:");
+    if (stLine == nullptr) {
+        stLine = strstr(buf, "\nst:");
+    }
+    if (stLine != nullptr) {
+        stLine += 4;
+        while (*stLine == ' ') {
+            stLine++;
+        }
+        int k = 0;
+        while (stLine[k] && stLine[k] != '\r' && stLine[k] != '\n' &&
+               k < (int)sizeof st - 1) {
+            st[k] = stLine[k];
+            k++;
+        }
+        st[k] = 0;
+    }
+    if (strstr(buf, "ssdp:disc") == nullptr ||
         (strstr(buf, "upnp:rootd") == nullptr &&
          strstr(buf, "ssdp:all") == nullptr &&
          strstr(buf, "asic:1") == nullptr)) {
+        alexaNote(addr, 600, "searched for %s (not a bridge; no answer)", st);
         return;
     }
+    alexaNote(addr, 60, "searched for %s: answered", st);
     char id[13];
     macHex(id, sizeof id);
+    //
+    // The bridge id is the MAC as an EUI-64 (FFFE in the middle), upper case.
+    char bridge[17];
+    const uint8_t* m = mac();
+    snprintf(bridge, sizeof bridge, "%02X%02X%02XFFFE%02X%02X%02X", m[0], m[1],
+             m[2], m[3], m[4], m[5]);
     char out[400];
     int len = snprintf(out, sizeof out,
                        "HTTP/1.1 200 OK\r\n"
                        "EXT:\r\n"
-                       "CACHE-CONTROL: max-age=100\r\n"
+                       "CACHE-CONTROL: max-age=86400\r\n"
                        "LOCATION: http://%s:80/description.xml\r\n"
                        "SERVER: FreeRTOS/6.0.5, UPnP/1.0, IpBridge/1.17.0\r\n"
                        "hue-bridgeid: %s\r\n"
-                       "ST: urn:schemas-upnp-org:device:basic:1\r\n"
-                       "USN: uuid:2f402f80-da50-11e1-9b23-%s::upnp:rootdevice"
-                       "\r\n\r\n",
-                       myIp(), id, id);
+                       "ST: urn:schemas-upnp-org:device:Basic:1\r\n"
+                       "USN: uuid:2f402f80-da50-11e1-9b23-%s::"
+                       "urn:schemas-upnp-org:device:Basic:1\r\n\r\n",
+                       myIp(), bridge, id);
     if (len <= 0 || len >= (int)sizeof out) {
         return;
     }
