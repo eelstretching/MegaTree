@@ -73,6 +73,12 @@ using namespace show;
 #endif
 #define BRIGHTNESS_STEP 8
 //
+// What Alexa calls the string (it answers an Echo as a Philips Hue light, as
+// WLED did): "Alexa, turn off the Christmas string" is X, on is W.
+#ifndef ALEXA_NAME
+#define ALEXA_NAME "Christmas string"
+#endif
+//
 // As on the indoor tree (PicoLEDs#25): channels that scale below this many
 // steps aren't dithered, so dim colors don't blink. D cycles it.
 #ifndef DITHER_MIN
@@ -388,7 +394,8 @@ static void printHelp() {
         "  B n    brightness n (1-255; boots at %d)\n"
         "  D      dithering: low channels not dithered (boot) / all / off\n"
         "  O      color check (red, green, blue); again for the next order\n"
-        "  X / W  lights off / on, until the schedule next changes\n"
+        "  X / W  lights off / on, until the schedule next changes (Alexa:\n"
+        "         \"" ALEXA_NAME "\" does these too)\n"
         "  L      the log (survives a reboot)\n"
         "  ?      this list\n",
         ShowDirector::buildVersion(), BRIGHTNESS_STEP, BRIGHTNESS);
@@ -550,6 +557,16 @@ static void poll() {
         command(cmd);
         RemoteCommands::done();
     }
+    AlexaAsk ask;
+    if (RemoteCommands::alexaTake(ask)) {
+        if (ask.brightness > 0) {
+            setBrightness(ask.brightness);
+        }
+        if (ask.on >= 0) {
+            command(ask.on ? "W" : "X");
+        }
+    }
+    RemoteCommands::alexaState(lightsOn, canvas->getBrightness());
     while (true) {
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT || c < 0) {
@@ -695,6 +712,7 @@ int main() {
 
     buildWebPage();
     RemoteCommands::setWebPage(webPage);
+    RemoteCommands::setAlexa(ALEXA_NAME);
 
     printOrder();
     printHelp();

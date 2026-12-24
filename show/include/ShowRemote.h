@@ -16,6 +16,10 @@
 // A prop can also serve a web page of buttons for its commands (setWebPage),
 // for a phone: http://<prop>.local/.
 //
+// And it can answer an Amazon Echo as a Philips Hue bridge with one dimmable
+// light (setAlexa), the way WLED does, so "Alexa, turn off the Christmas
+// tree" works with no skill or account: say "Alexa, discover devices" once.
+//
 // WiFi builds only; in the others take() is never true.
 
 #include <stdint.h>
@@ -27,6 +31,12 @@
     "<link rel=icon href='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%84%3C/text%3E%3C/svg%3E'>"
 
 namespace show {
+
+/// @brief What an Echo asked for (RemoteCommands::alexaTake).
+struct AlexaAsk {
+    int8_t on;           // 1 on, 0 off, -1 not said
+    int16_t brightness;  // 1-255, or -1 not said
+};
 
 class RemoteCommands {
    public:
@@ -57,6 +67,21 @@ class RemoteCommands {
     /// one is running the other gets "busy". The page stays where it is (a
     /// string literal); props that don't call this serve nothing.
     static void setWebPage(const char* html);
+
+    /// @brief Core 0, any time (core 1 picks it up): answer Echos as a Hue
+    /// bridge (SSDP on UDP 1900, the Hue API on port 80, alongside any web
+    /// page) with one dimmable light called deviceName, as Alexa will know
+    /// it ("Christmas tree"). Stays where it is (a string literal).
+    static void setAlexa(const char* deviceName);
+
+    /// @brief Core 0, once a frame: whether an Echo has asked for something
+    /// since last time; if so, do it.
+    static bool alexaTake(AlexaAsk& ask);
+
+    /// @brief Core 0, once a frame (or whenever it changes): how the lights
+    /// really are, for when an Echo or the Alexa app asks. Brightness 1-255,
+    /// shown in the app as a percentage of 255.
+    static void alexaState(bool on, uint8_t brightness);
 };
 
 }  // namespace show

@@ -221,13 +221,14 @@ anywhere in the house:
   brighter, dimmer, each pattern).
 - **A terminal**: `nc indoortree.local 4244`, or `show/cmd.py next indoor`,
   `show/cmd.py scene 3 indoor`, `show/cmd.py status indoor`.
+- **Alexa**: see [Alexa](#alexa-indoor-tree-and-house-string) below.
 
 No OTA (the Pico 2 W hasn't the processor board's flash layout): load it over
 USB. Serial and network commands: `?` help, `S` status, `J`/`K` next/back,
 `G n` hold pattern n, `N` carry on round the loop, `P` list, `+`/`-` and
-`B n` brightness (boots at 40), `D` dithering, `V n` / `U n` purple / blue glints a second in Fairy lights (0-12), `L` log. Settings (`-D...`):
+`B n` brightness (boots at 40), `X`/`W` lights off/on (until a reboot), `D` dithering, `V n` / `U n` purple / blue glints a second in Fairy lights (0-12), `L` log. Settings (`-D...`):
 `NUM_STRANDS`, `STRAND_LEN`, `START_PIN`, `STAR_PIN` (-1 for no star),
-`BRIGHTNESS`.
+`BRIGHTNESS`, `ALEXA_NAME`.
 
 ## The house string (budget board)
 
@@ -252,7 +253,33 @@ dark from the controller end; `O` again tries the next color order, and
 status says which `-DCOLOR_ORDER=` to build in (default `ORGB`). With WiFi
 secrets: http://housestring.local/, `nc housestring.local 4244`,
 `show/cmd.py next house`. Settings: `NUM_BULBS` (100), `DATA_PIN` (GP0 on the
-budget board, GP2 on a bare Pico 2 W), `COLOR_ORDER`, `BRIGHTNESS` (64).
+budget board, GP2 on a bare Pico 2 W), `COLOR_ORDER`, `BRIGHTNESS` (64), `ALEXA_NAME`.
+
+## Alexa (indoor tree and house string)
+
+In a WiFi build the indoor tree and the house string answer an Amazon Echo
+themselves, the way WLED does: each pretends to be a Philips Hue bridge with
+one dimmable light (SSDP on UDP 1900, the Hue API on port 80 next to the phone
+page). No skill, no account, no computer in the middle.
+
+1. Load the WiFi build on the prop.
+2. "Alexa, discover devices" (or Devices, +, Add Device, Other in the Alexa
+   app). Each shows up as a light: **Christmas tree** (the indoor tree) and
+   **Christmas string** (the house string). Build with
+   `-DALEXA_NAME='"Window lights"'` for another name.
+3. "Alexa, turn off the Christmas tree", "turn on the Christmas string", "set
+   the Christmas tree to 20 percent" (percent of full brightness, 255, so the
+   tree's usual 40 is about 16%).
+
+Off and on are `X` and `W`: the tree stays off until it's turned back on or
+rebooted; the string stays off until its schedule next turns it on. For "turn
+off the Christmas lights", make an Alexa group called *Christmas lights* with
+both in it. If WLED's old light for the string is still in the Alexa app,
+delete it.
+
+`show/alexa_check.py` does what an Echo does, to check a prop is answering
+before asking Alexa: with no arguments it lists who answers the search;
+`show/alexa_check.py indoortree.local off` (or `on`, or `20`) turns it off.
 
 ## New Year's Eve countdown
 
