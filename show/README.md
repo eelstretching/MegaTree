@@ -242,6 +242,11 @@ Processor board builds with WiFi also take new firmware over the WiFi, with
 A/B slots and automatic rollback: `show/push.py tree`. See [OTA.md](OTA.md)
 for the one-time USB setup per board.
 
+With an MQTT broker in `show/wifi_secrets.cmake` too (`SHOW_MQTT_HOST`,
+`SHOW_MQTT_USER`, `SHOW_MQTT_PASSWORD`), every WiFi prop shows up in Home
+Assistant as a light: on/off, brightness, color, scenes as effects. See
+[HOME_ASSISTANT.md](HOME_ASSISTANT.md).
+
 ## Building and flashing
 
 ```sh

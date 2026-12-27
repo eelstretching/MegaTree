@@ -144,6 +144,31 @@ class ShowDirector {
     // serveWebPage served a page (for the help).
     bool servesWebPage = false;
 
+    // Home Assistant (serveHomeAssistant): whether it's on, the effect list
+    // (Show, the scenes in G order, Solid color), and what it has asked for.
+    // Its on or off holds until the schedule next changes (as the house
+    // string's X and W do), so a light left off in Home Assistant still comes
+    // on at the next show; haScheduled is what the schedule said when it
+    // was set. Solid color holds until another effect, or N.
+    enum class HaPower : uint8_t { NONE, ON, OFF };
+    bool servesHomeAssistant = false;
+    // (The effect list itself is a static in ShowDirector.cpp, off core 0's
+    // stack, where the director lives in main().)
+    int haEffectCount = 0;
+    HaPower haPower = HaPower::NONE;
+    bool haScheduled = false;
+    bool solid = false;
+    uint8_t solidRgb[3] = {255, 150, 60};
+    // Start the scene over next frame (solid color has ended).
+    bool restartScene = false;
+    /// @brief Whether the schedule alone (show hours, no A or G) says on.
+    bool scheduleSaysOn(int64_t frameUs);
+    void setHaPower(HaPower p);
+    void setSolid(bool on);
+    /// @brief Takes Home Assistant's asks and tells it how things are, once
+    /// a frame.
+    void homeAssistantPoll();
+
     // The playlist (setPlaylist): the list, when it started on this board's
     // own timer, which entry is playing, and the entry held by G (-1 for
     // none) since when.
@@ -208,14 +233,40 @@ class ShowDirector {
     /// @brief Whether the lights should be on (showing something) at all.
     bool on() { return pos.on; }
 
-    /// @brief A brightness scaled by the current fade level.
+    /// @brief A brightness scaled by the current fade level (no fades in
+    /// solid color: it stays put through the scene changes underneath).
     uint8_t faded(uint8_t brightness) {
         ownBrightness = brightness;
         if (userBrightness > 0) {
             brightness = userBrightness;
         }
+        if (solid && pos.on) {
+            return brightness;
+        }
         return (uint8_t)((uint32_t)brightness * pos.level / 255);
     }
+
+    /// @brief Whether Home Assistant has the lights on in one solid color
+    /// (its color, or the Solid color effect), and if so which. The animators
+    /// fill everything with it in place of the scene.
+    bool solidColor(uint8_t& r, uint8_t& g, uint8_t& b) const {
+        if (!solid || !pos.on) {
+            return false;
+        }
+        r = solidRgb[0];
+        g = solidRgb[1];
+        b = solidRgb[2];
+        return true;
+    }
+
+    /// @brief Shows this prop in Home Assistant as a light called name
+    /// ("MegaTree"), over MQTT (show/include/HomeAssistant.h): on/off
+    /// (until the schedule next changes), brightness (as + and - would set
+    /// it, until a reboot), a color (the whole prop in that one color), and
+    /// effects: Show (back in step, N), each scene (G n) and Solid color.
+    /// Show-schedule props only (not a playlist); builds with a broker only,
+    /// otherwise it does nothing.
+    void serveHomeAssistant(const char* name);
 
     /// @brief Plays a list of scenes, round and round from power on, in
     /// place of the show's schedule: no show hours, no wall clock (the time

@@ -255,6 +255,7 @@ int main() {
     //
     // The phone page, http://minitree.local/ (WiFi builds).
     director.serveWebPage("Mini tree");
+    director.serveHomeAssistant("Mini tree");
     director.printHelp();
     while (true) {
         tree.step();

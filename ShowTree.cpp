@@ -387,6 +387,9 @@ int main() {
     //
     // The phone page, http://showtree.local/ (WiFi builds).
     director.serveWebPage("MegaTree");
+    //
+    // And a light in Home Assistant (builds with an MQTT broker).
+    director.serveHomeAssistant("MegaTree");
     director.printHelp();
     while (true) {
         tree.step();

@@ -28,7 +28,10 @@ void ShowTopper::begin(TopperAnimation* a) {
 
 void ShowTopper::frame(ShowDirector& director, uint32_t usPerFrame,
                        int level) {
-    if (!director.on() || current == nullptr) {
+    uint8_t r, g, b;
+    if (director.solidColor(r, g, b)) {
+        topper->fill(RGB(r, g, b));  // Home Assistant's solid color.
+    } else if (!director.on() || current == nullptr) {
         topper->clear();
     } else {
         int fps = current->getFPS();
@@ -258,12 +261,18 @@ bool ShowTreeAnimator::step() {
         reelSantaDue = false;
         santa->flyNow();
     }
+    uint8_t r, g, b;
     if (!director.on()) {
         if (current != nullptr) {
             current->finish();
             current = nullptr;
         }
         canvas->clear();
+    } else if (director.solidColor(r, g, b)) {
+        //
+        // Home Assistant's solid color, in place of the scene (which starts
+        // over when it ends).
+        canvas->fill(RGB(r, g, b));
     } else if (current != nullptr) {
         int n = stepsDue(current);
         for (int i = 0; i < n; i++) {

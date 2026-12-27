@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "HomeAssistant.h"
 #include "ShowLog.h"
 #include "ShowRemote.h"
 #include "ShowSchedule.h"
@@ -1304,6 +1305,8 @@ static void core1Main() {
 #endif
             at("WiFi commands");
             RemoteCommands::poll();
+            at("MQTT (Home Assistant)");
+            HomeAssistant::poll(up);
             if (up && (now >= nextNtp || ntpWanted)) {
                 ntpWanted = false;
                 int64_t offset, rtt;
@@ -1406,6 +1409,7 @@ void TimeService::start() {
     critical_section_init(&lock);
     ShowLog::init();
     RemoteCommands::init();
+    HomeAssistant::init();
     //
     // Read and clear at once: only a stuck-core reboot sets it, so any other
     // reboot after this one (a USB load, a push, a power cut) starts at 0.

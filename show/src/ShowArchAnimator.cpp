@@ -29,12 +29,15 @@ bool ShowArchAnimator::step() {
             }
         }
     }
+    uint8_t r, g, b;
     if (!director.on()) {
         if (current != nullptr) {
             current->finish();
             current = nullptr;
         }
         arches->clear();
+    } else if (director.solidColor(r, g, b)) {
+        arches->fill(RGB(r, g, b));  // Home Assistant's solid color.
     } else if (current != nullptr) {
         int n = stepsDue(current);
         for (int i = 0; i < n; i++) {
