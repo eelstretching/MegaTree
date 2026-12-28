@@ -222,6 +222,8 @@ anywhere in the house:
 - **A terminal**: `nc indoortree.local 4244`, or `show/cmd.py next indoor`,
   `show/cmd.py scene 3 indoor`, `show/cmd.py status indoor`.
 - **Alexa**: see [Alexa](#alexa-indoor-tree-and-house-string) below.
+- **Home Assistant**: a light with its patterns as effects, over MQTT, if the
+  build has a broker; see [show/HOME_ASSISTANT.md](show/HOME_ASSISTANT.md).
 
 No OTA (the Pico 2 W hasn't the processor board's flash layout): load it over
 USB. Serial and network commands: `?` help, `S` status, `J`/`K` next/back,
@@ -254,6 +256,15 @@ status says which `-DCOLOR_ORDER=` to build in (default `ORGB`). With WiFi
 secrets: http://housestring.local/, `nc housestring.local 4244`,
 `show/cmd.py next house`. Settings: `NUM_BULBS` (100), `DATA_PIN` (GP0 on the
 budget board, GP2 on a bare Pico 2 W), `COLOR_ORDER`, `BRIGHTNESS` (64), `ALEXA_NAME`.
+
+## Home Assistant (every WiFi prop)
+
+With Home Assistant's MQTT broker in `show/wifi_secrets.cmake`
+(`SHOW_MQTT_HOST`, `SHOW_MQTT_USER`, `SHOW_MQTT_PASSWORD`), the MegaTree,
+arches, mini tree, indoor tree and house string each show up in Home
+Assistant by MQTT discovery as a light: on/off, brightness, a color, and their
+scenes or patterns as effects, with what they're really doing reported back.
+Setup and details: [show/HOME_ASSISTANT.md](show/HOME_ASSISTANT.md).
 
 ## Alexa (indoor tree and house string)
 

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "pico/stdlib.h"
+#include "HomeAssistant.h"
 #include "ShowLog.h"
 #include "ShowRemote.h"
 #include "show_version.h"
@@ -89,6 +90,22 @@ bool ShowDirector::update(uint64_t frameUs) {
     reelPlaying = reel && (int64_t)frameUs >= reelStartUs;
     pos = reelPlaying ? locateReel(frameTimeUs, reelStartUs)
                       : locate(frameTimeUs, hours, alwaysOn);
+    if (haPower != HaPower::NONE) {
+        //
+        // Home Assistant's on or off, until the schedule next changes.
+        bool sched = scheduleSaysOn(frameTimeUs);
+        if (sched != haScheduled) {
+            haPower = HaPower::NONE;
+            showLog("Home Assistant: the schedule turned the lights %s, so "
+                    "it's in charge again",
+                    sched ? "on" : "off");
+        } else if (haPower == HaPower::OFF) {
+            pos.on = false;
+            pos.level = 0;
+        } else if (!pos.on && !reelPlaying) {
+            pos = locate(frameTimeUs, hours, true);
+        }
+    }
     if (!clock.valid()) {
         //
         // Until we know the time, stay dark rather than guess.
@@ -96,7 +113,10 @@ bool ShowDirector::update(uint64_t frameUs) {
         pos.level = 0;
     }
     bool starts = pos.on && (!wasOn || pos.scene != scene ||
-                             pos.sceneStartUs != sceneStartUs);
+                             pos.sceneStartUs != sceneStartUs || restartScene);
+    if (pos.on) {
+        restartScene = false;
+    }
     if (starts) {
         scene = pos.scene;
         sceneStartUs = pos.sceneStartUs;
@@ -337,6 +357,18 @@ void ShowDirector::printStatus() {
     if (alwaysOn) {
         printf(" [always on]");
     }
+    if (haPower != HaPower::NONE) {
+        printf(haPower == HaPower::ON
+                   ? " [ON from Home Assistant until the schedule changes]"
+                   : " [OFF from Home Assistant until the schedule changes]");
+    }
+    if (solid) {
+        printf(" [SOLID COLOR %u,%u,%u]", solidRgb[0], solidRgb[1],
+               solidRgb[2]);
+    }
+    if (userBrightness > 0) {
+        printf(" [brightness %u]", userBrightness);
+    }
     if (clock.getTestOffsetUs() != 0) {
         printf(dryRunMidnightUs != 0 ? " [OUT OF STEP: Y]"
                                      : " [OUT OF STEP: G]");
@@ -376,6 +408,9 @@ void ShowDirector::printStatus() {
             }
             printf("\n");
         }
+    }
+    if (servesHomeAssistant) {
+        HomeAssistant::printStatus();
     }
     printBuild();
     TimeService::printHealth();
@@ -642,6 +677,9 @@ void ShowDirector::goToScene(SceneId id) {
     }
     clock.setTestOffsetUs(want - now + kFadeUs);
     alwaysOn = true;
+    if (haPower == HaPower::OFF) {
+        haPower = HaPower::NONE;  // A scene asked for by hand comes on.
+    }
 }
 
 void ShowDirector::command(const char* cmd) {
@@ -664,6 +702,9 @@ void ShowDirector::command(const char* cmd) {
         case 'A':
         case 'a':
             alwaysOn = true;
+            if (haPower == HaPower::OFF) {
+                haPower = HaPower::NONE;
+            }
             printf("Running all the time, ignoring the show hours\n");
             break;
         case 'G':
@@ -852,6 +893,8 @@ void ShowDirector::command(const char* cmd) {
             if (strandTest != 0) {
                 setStrandTest(0, "N");
             }
+            setHaPower(HaPower::NONE);
+            setSolid(false);
             printf("Back to normal\n");
             break;
         case 'T':
@@ -1183,6 +1226,9 @@ void ShowDirector::poll() {
         command(cmd);
         RemoteCommands::done();
     }
+    if (servesHomeAssistant) {
+        homeAssistantPoll();
+    }
     while (true) {
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT || c < 0) {
@@ -1203,6 +1249,117 @@ void ShowDirector::poll() {
             line[lineLen++] = (char)c;
         }
     }
+}
+
+//
+// Home Assistant.
+
+// The effect list: Show, the scenes in G order, Solid color. One director per
+// firmware, so one list.
+static const char* haEffects[NUM_SCENES + 2];
+
+void ShowDirector::serveHomeAssistant(const char* name) {
+    if (playlist != nullptr || !HomeAssistant::enabled()) {
+        return;
+    }
+    int n = 0;
+    haEffects[n++] = "Show";
+    for (int i = 0; i < NUM_SCENES; i++) {
+        haEffects[n++] = kScenes[i].name;
+    }
+    haEffects[n++] = "Solid color";
+    haEffectCount = n;
+    servesHomeAssistant = true;
+    HomeAssistant::setLight(name, haEffects, haEffectCount);
+}
+
+bool ShowDirector::scheduleSaysOn(int64_t frameUs) {
+    return locate(frameUs, hours, false).on;
+}
+
+void ShowDirector::setHaPower(HaPower p) {
+    haPower = p;
+    haScheduled = scheduleSaysOn(frameTimeUs);
+}
+
+void ShowDirector::setSolid(bool on) {
+    if (solid && !on) {
+        restartScene = true;  // The scene starts over, fading in.
+    }
+    solid = on;
+}
+
+void ShowDirector::homeAssistantPoll() {
+    LightAsk ask;
+    if (HomeAssistant::take(ask)) {
+        //
+        // The effect first, then the color, then on or off: "on, effect
+        // Show" outside the show hours is N (which would leave it dark) and
+        // then on.
+        if (ask.effect >= 0 && ask.effect < haEffectCount) {
+            if (ask.effect == 0) {
+                command("N");
+            } else if (ask.effect == haEffectCount - 1) {
+                setSolid(true);
+                printf("Home Assistant: solid color\n");
+            } else {
+                setSolid(false);
+                char g[16];
+                snprintf(g, sizeof g, "G %d", (int)ask.effect);
+                command(g);
+            }
+        }
+        if (ask.hasColor) {
+            solidRgb[0] = ask.r;
+            solidRgb[1] = ask.g;
+            solidRgb[2] = ask.b;
+            setSolid(true);
+            printf("Home Assistant: solid color %u,%u,%u\n", ask.r, ask.g,
+                   ask.b);
+        }
+        if (ask.brightness > 0) {
+            userBrightness = (uint8_t)ask.brightness;
+            printf("Home Assistant: brightness %d of 255 (until a reboot)\n",
+                   ask.brightness);
+        }
+        if (ask.on == 0) {
+            setHaPower(HaPower::OFF);
+            showLog("Home Assistant: lights off until the schedule next "
+                    "turns them on");
+        } else if (ask.on == 1 && (haPower == HaPower::OFF || !pos.on)) {
+            //
+            // On when the schedule (or an earlier off) has them dark; on when
+            // they're on already is nothing to do.
+            setHaPower(scheduleSaysOn(frameTimeUs) ? HaPower::NONE
+                                                   : HaPower::ON);
+            showLog("Home Assistant: lights on%s",
+                    haPower == HaPower::ON
+                        ? " until the schedule next turns them off"
+                        : "");
+        }
+    }
+    LightState st;
+    st.on = pos.on;
+    st.brightness = userBrightness > 0 ? userBrightness : ownBrightness;
+    st.r = solidRgb[0];
+    st.g = solidRgb[1];
+    st.b = solidRgb[2];
+    if (solid) {
+        st.effect = (int16_t)(haEffectCount - 1);
+    } else if (clock.getTestOffsetUs() != 0 && !reelPlaying) {
+        //
+        // Out of step (G and friends): the scene it's playing. In step (or
+        // the reel), the show.
+        st.effect = 0;
+        for (int i = 0; i < NUM_SCENES; i++) {
+            if (kScenes[i].id == pos.scene) {
+                st.effect = (int16_t)(i + 1);
+            }
+        }
+    } else {
+        st.effect = 0;
+    }
+    HomeAssistant::state(st);
 }
 
 }  // namespace show

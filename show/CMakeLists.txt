@@ -19,6 +19,30 @@ endif()
 set(SHOW_WIFI_SSID "${SHOW_WIFI_SSID}" CACHE STRING "WiFi SSID the show props use for NTP")
 set(SHOW_WIFI_PASSWORD "${SHOW_WIFI_PASSWORD}" CACHE STRING "WiFi password for SHOW_WIFI_SSID")
 
+# Home Assistant over MQTT (show/include/HomeAssistant.h), also kept out of
+# git, the same three ways, e.g. in show/wifi_secrets.cmake:
+#   set(SHOW_MQTT_HOST "192.168.1.20")   # the broker's IP address (Home
+#                                        # Assistant's Mosquitto add-on)
+#   set(SHOW_MQTT_USER "picoleds")       # a Home Assistant user, if the
+#   set(SHOW_MQTT_PASSWORD "...")        # broker wants a login
+#   set(SHOW_MQTT_PORT 1883)             # (the default)
+# With no SHOW_MQTT_HOST (or no WiFi) there's no MQTT.
+foreach(v HOST USER PASSWORD PORT)
+    if(NOT DEFINED SHOW_MQTT_${v})
+        set(SHOW_MQTT_${v} "$ENV{SHOW_MQTT_${v}}")
+    endif()
+endforeach()
+if(SHOW_MQTT_PORT STREQUAL "")
+    set(SHOW_MQTT_PORT 1883)
+endif()
+set(SHOW_MQTT_HOST "${SHOW_MQTT_HOST}" CACHE STRING "Home Assistant's MQTT broker (IP address or DNS name)")
+set(SHOW_MQTT_PORT "${SHOW_MQTT_PORT}" CACHE STRING "The MQTT broker's port")
+set(SHOW_MQTT_USER "${SHOW_MQTT_USER}" CACHE STRING "MQTT user name")
+set(SHOW_MQTT_PASSWORD "${SHOW_MQTT_PASSWORD}" CACHE STRING "MQTT password")
+if(NOT SHOW_MQTT_PORT MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "SHOW_MQTT_PORT must be a number, not '${SHOW_MQTT_PORT}'")
+endif()
+
 # -DSHOW_RTC=OFF leaves the DS3231 alone entirely (the time comes from NTP
 # alone), for a prop whose RTC is misbehaving.
 option(SHOW_RTC "Show props read their DS3231" ON)
@@ -37,7 +61,8 @@ add_custom_target(ShowVersionHeader
     COMMENT "Show: build version")
 
 # Time keeping and the director.
-add_library(Show src/ShowTime.cpp src/ShowDirector.cpp src/ShowLog.cpp src/ShowRemote.cpp)
+add_library(Show src/ShowTime.cpp src/ShowDirector.cpp src/ShowLog.cpp src/ShowRemote.cpp
+            src/HomeAssistant.cpp)
 target_compile_options(Show PRIVATE -Wall -Wextra)
 add_dependencies(Show ShowVersionHeader)
 target_include_directories(Show PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -62,17 +87,25 @@ else()
     # backslashes and quotes escaped, rather than as -D definitions, where a
     # ; splits the value and quotes and backslashes get mangled on the way
     # through CMake and the shell.
-    foreach(v SSID PASSWORD)
-        set(s "${SHOW_WIFI_${v}}")
+    foreach(v WIFI_SSID WIFI_PASSWORD MQTT_HOST MQTT_USER MQTT_PASSWORD)
+        set(s "${SHOW_${v}}")
         string(REPLACE "\\" "\\\\" s "${s}")
         string(REPLACE "\"" "\\\"" s "${s}")
-        set(SHOW_WIFI_${v}_C "${s}")
+        set(SHOW_${v}_C "${s}")
     endforeach()
     configure_file(${CMAKE_CURRENT_LIST_DIR}/wifi_secrets.h.in
                    ${CMAKE_CURRENT_BINARY_DIR}/generated/wifi_secrets.h @ONLY)
     target_include_directories(Show PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
     target_compile_definitions(Show PRIVATE SHOW_WIFI=1)
     target_link_libraries(Show PUBLIC pico_cyw43_arch_lwip_poll)
+    if(SHOW_MQTT_HOST STREQUAL "")
+        message(STATUS "Show: no SHOW_MQTT_HOST, so no Home Assistant (MQTT)")
+        target_compile_definitions(Show PRIVATE SHOW_MQTT=0)
+    else()
+        message(STATUS "Show: Home Assistant over MQTT, broker ${SHOW_MQTT_HOST}:${SHOW_MQTT_PORT}")
+        target_compile_definitions(Show PRIVATE SHOW_MQTT=1)
+        target_link_libraries(Show PRIVATE pico_lwip_mqtt)
+    endif()
 endif()
 
 # Over-the-air updates (show/OTA.md): processor board WiFi builds only, since

@@ -1,0 +1,3 @@
+Stand-ins for the Pico SDK and lwIP headers HomeAssistant.cpp includes, so
+show/test/test_home_assistant.cpp can build it on a computer. The MQTT client
+here only records what's published and subscribed; the test plays the broker.

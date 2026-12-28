@@ -178,6 +178,12 @@ int main() {
     ArchGlow greenGlow(&arches, {RGB(0, 200, 30)});
     animator.set(CITGO, &greenGlow);
 
+    //
+    // A light in Home Assistant (builds with an MQTT broker): "Arches 1".
+    static const char kArchesName[] = {'A', 'r', 'c', 'h', 'e', 's', ' ',
+                                       (char)('0' + SHOW_ARCH_GROUP), 0};
+    director.serveHomeAssistant(kArchesName);
+
     director.printHelp();
     while (true) {
         animator.step();

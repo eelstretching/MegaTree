@@ -45,6 +45,7 @@
 
 #include "Animator.h"
 #include "BulbChase.h"
+#include "HomeAssistant.h"
 #include "Canvas.h"
 #include "ClassicLights.h"
 #include "HolidayPalettes.h"
@@ -100,6 +101,11 @@ using namespace show;
 // What Alexa calls the tree.
 #ifndef ALEXA_NAME
 #define ALEXA_NAME "Christmas tree"
+#endif
+//
+// And Home Assistant (over MQTT).
+#ifndef HA_NAME
+#define HA_NAME "Indoor tree"
 #endif
 //
 // Dithering keeps slow fades smooth at low brightness, but a channel worth
@@ -260,6 +266,13 @@ static bool checking = false;
 //
 // X / W (and Alexa): the lights off or on, until a reboot.
 static bool lightsOn = true;
+//
+// Home Assistant's solid color (see serveHomeAssistant), and its effects.
+static bool solid = false;
+static RGB solidColor = RGB(255, 150, 60);
+static const char* haEffects[24 + 2];
+static int haEffectCount = 0;
+static void setSolid(bool on);
 
 static void drawCheck() {
     canvas->clear();
@@ -426,8 +439,10 @@ static void printStatus() {
                        : "down",
            host[0] ? " (" : "", host, host[0] ? ".local)" : "");
     printDithering();
-    printf("      Lights %s (X / W, or Alexa: \"%s\")\n",
-           lightsOn ? "ON" : "OFF", ALEXA_NAME);
+    printf("      Lights %s (X / W, or Alexa: \"%s\")%s\n",
+           lightsOn ? "ON" : "OFF", ALEXA_NAME,
+           solid ? " in Home Assistant's SOLID COLOR (N ends it)" : "");
+    HomeAssistant::printStatus();
     printf("      Build: %s\n", ShowDirector::buildVersion());
     TimeService::printHealth();
 }
@@ -496,6 +511,7 @@ static void command(const char* line) {
             break;
         case 'N':
         case 'n':
+            setSolid(false);
             show_->carryOn();
             printf("Going on round the loop\n");
             break;
@@ -592,6 +608,76 @@ static void command(const char* line) {
 }
 
 //
+// Home Assistant (builds with an MQTT broker, show/include/HomeAssistant.h):
+// the tree is a light called HA_NAME there, with on/off (X / W), brightness
+// (B), a color (the whole tree in that one color, until another effect or
+// N) and effects: Loop (N), each pattern (G n) and Solid color.
+
+/// @brief Sets the effect list up, once the patterns are made.
+static void serveHomeAssistant(int patterns) {
+    int n = 0;
+    haEffects[n++] = "Loop";
+    for (int i = 0; i < patterns && i < 24; i++) {
+        haEffects[n++] = show_->name(i);
+    }
+    haEffects[n++] = "Solid color";
+    haEffectCount = n;
+    HomeAssistant::setLight(HA_NAME, haEffects, haEffectCount);
+}
+
+static void setSolid(bool on) {
+    if (solid && !on && lightsOn) {
+        show_->go(show_->current());  // Fade the pattern back in.
+    }
+    solid = on;
+}
+
+/// @brief Takes Home Assistant's asks and tells it how things are, once a
+/// frame.
+static void homeAssistantPoll(int patterns) {
+    LightAsk ask;
+    if (HomeAssistant::take(ask)) {
+        if (ask.effect == 0) {
+            setSolid(false);
+            command("N");
+        } else if (ask.effect > 0 && ask.effect <= patterns) {
+            setSolid(false);
+            char g[16];
+            snprintf(g, sizeof g, "G %d", (int)ask.effect);
+            command(g);
+        } else if (ask.effect == haEffectCount - 1) {
+            setSolid(true);
+            printf("Home Assistant: solid color\n");
+        }
+        if (ask.hasColor) {
+            solidColor = RGB(ask.r, ask.g, ask.b);
+            setSolid(true);
+            printf("Home Assistant: solid color %u,%u,%u\n", ask.r, ask.g,
+                   ask.b);
+        }
+        if (ask.brightness > 0) {
+            setBrightness(ask.brightness);
+        }
+        if (ask.on == 0 && lightsOn) {
+            command("X");
+        } else if (ask.on == 1 && !lightsOn) {
+            command("W");
+        }
+    }
+    LightState st;
+    st.on = lightsOn;
+    st.brightness = canvas->getBrightness();
+    st.r = solidColor.r;
+    st.g = solidColor.g;
+    st.b = solidColor.b;
+    st.effect = solid                 ? (int16_t)(haEffectCount - 1)
+                : !show_->isHeld()    ? 0
+                : show_->current() < patterns ? (int16_t)(show_->current() + 1)
+                                              : -1;
+    HomeAssistant::state(st);
+}
+
+//
 // The phone page (http://indoortree.local/): a button per pattern, built
 // from the list once it's made, plus next/back, brightness and status. Each
 // button sends a command (GET /cmd?c=J) and shows what it printed.
@@ -660,6 +746,7 @@ static void poll() {
         }
     }
     RemoteCommands::alexaState(lightsOn, canvas->getBrightness());
+    homeAssistantPoll(show_->count());
     while (true) {
         int c = getchar_timeout_us(0);
         if (c == PICO_ERROR_TIMEOUT || c < 0) {
@@ -830,6 +917,7 @@ int main() {
     buildWebPage();
     RemoteCommands::setWebPage(webPage);
     RemoteCommands::setAlexa(ALEXA_NAME);
+    serveHomeAssistant(show_->count());
 
     if (star != nullptr) {
         printf("Star on GP%d: %d pixels on the strand, %d showing\n", STAR_PIN,
@@ -842,7 +930,9 @@ int main() {
         //
         // Draw the star first, so it goes out with the tree's next frame.
         if (star != nullptr) {
-            if (lightsOn) {
+            if (lightsOn && solid) {
+                starStrip->fill(solidColor);
+            } else if (lightsOn) {
                 star->draw(time_us_64());
             } else {
                 starStrip->fill(RGB::Black);
@@ -854,6 +944,10 @@ int main() {
             sleep_ms(1000 / FPS);
         } else if (checking) {
             drawCheck();
+            canvas->show();
+            sleep_ms(1000 / FPS);
+        } else if (solid) {
+            canvas->fill(solidColor);
             canvas->show();
             sleep_ms(1000 / FPS);
         } else {
