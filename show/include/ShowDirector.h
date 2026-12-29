@@ -138,6 +138,16 @@ class ShowDirector {
     int64_t frameTimeUs = 0;
     int64_t dryRunMidnightUs = 0;
 
+    // The animator's frame counters (setFrameCounters), and the missed
+    // count over the last full minute, sampled in update().
+    const uint* missedFrames = nullptr;
+    const uint* shownFrames = nullptr;
+    uint64_t missedWindowUs = 0;
+    uint missedWindowBase = 0;
+    int missedLastMinute = -1;
+    void sampleMissedFrames();
+    void printFrames();
+
     char line[32];
     int lineLen = 0;
 
@@ -306,6 +316,14 @@ class ShowDirector {
     void poll();
 
     void printStatus();
+
+    /// @brief Hands the director the animator's frame counters, so the
+    /// status (S, the phone page, cmd.py status) can say how many frames
+    /// came late: since boot and in the last full minute.
+    void setFrameCounters(const uint* missed, const uint* frames) {
+        missedFrames = missed;
+        shownFrames = frames;
+    }
 
     /// @brief Whether W asked for the Leap scenes in rainbow colors (until
     /// N).

@@ -23,7 +23,9 @@ class ShowArchAnimator : public ArchAnimator {
    public:
     ShowArchAnimator(ArchSet* arches, ShowDirector& director,
                      uint8_t brightness, int fps = kDefaultFPS)
-        : ArchAnimator(arches, fps), director(director), brightness(brightness) {}
+        : ArchAnimator(arches, fps), director(director), brightness(brightness) {
+        director.setFrameCounters(&missedFrames, &frameCount);
+    }
 
     /// @brief Says what the arches show in a scene. Leave a scene unset to
     /// keep them dark in it.

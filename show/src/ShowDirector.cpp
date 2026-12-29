@@ -11,8 +11,38 @@
 
 namespace show {
 
+void ShowDirector::sampleMissedFrames() {
+    if (missedFrames == nullptr) {
+        return;
+    }
+    uint64_t now = time_us_64();
+    if (missedWindowUs == 0) {
+        missedWindowUs = now;
+        missedWindowBase = *missedFrames;
+    } else if (now - missedWindowUs >= 60 * 1000000ull) {
+        missedLastMinute = (int)(*missedFrames - missedWindowBase);
+        missedWindowBase = *missedFrames;
+        missedWindowUs = now;
+    }
+}
+
+void ShowDirector::printFrames() {
+    if (missedFrames == nullptr || shownFrames == nullptr) {
+        return;
+    }
+    uint missed = *missedFrames;
+    uint frames = *shownFrames;
+    printf("     Frames: %u missed of %u since boot (%.2f%%)", missed, frames,
+           frames > 0 ? 100.0 * missed / frames : 0.0);
+    if (missedLastMinute >= 0) {
+        printf(", %d in the last minute", missedLastMinute);
+    }
+    printf("\n");
+}
+
 bool ShowDirector::update(uint64_t frameUs) {
     TimeService::noteFrame();
+    sampleMissedFrames();
     if (playlist != nullptr) {
         if (strandTest != 0 && time_us_64() >= strandTestEndUs) {
             setStrandTest(0, "20 minutes are up");
@@ -412,6 +442,7 @@ void ShowDirector::printStatus() {
     if (servesHomeAssistant) {
         HomeAssistant::printStatus();
     }
+    printFrames();
     printBuild();
     TimeService::printHealth();
 }
@@ -1012,6 +1043,7 @@ void ShowDirector::printPlaylistStatus() {
         printf(" [rainbow Leap: W]");
     }
     printf("\n");
+    printFrames();
     printBuild();
     TimeService::printHealth();
 }

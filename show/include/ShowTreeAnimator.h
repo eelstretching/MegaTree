@@ -126,6 +126,7 @@ class ShowTreeAnimator : public Animator {
                      uint8_t brightness, int fps = kDefaultFPS)
         : Animator(canvas, fps), director(director), brightness(brightness) {
         director.enableRuler();
+        director.setFrameCounters(&missedFrames, &frameCount);
         director.enableStrandTest(canvas->getHeight());
     }
 
